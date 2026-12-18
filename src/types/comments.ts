@@ -7,6 +7,8 @@ export interface CommentItem {
   id: string;
   date: string;
   body: string;
+  /** Message comments: the image slot (an image, or a widgets payload). */
+  imageurl?: string;
   owner: boolean;
   authorName: string;
   userRole: CommentAuthorType;

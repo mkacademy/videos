@@ -62,7 +62,8 @@ export interface CommentContentQuery {
 export type CommentsTreeQueries = Record<string, CommentContentQuery>;
 
 export interface CommentsTreeSessionFields {
-  mailer: number | null | undefined;
+  /** Left out on incognito reads (commentReadSessionFields). */
+  mailer?: number | null;
   curToken: string | null;
   mutateRole: string | null;
 }

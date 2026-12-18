@@ -1,9 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '../types';
-import {
-  CommentItem,
-} from '../../types/comments';
-import { fetchMessageComments } from '../thunks/fetchMessageComments';
+import { CommentItem, parseCommentId } from '../../types/comments';
+import { fetchCommentsBody, fetchCommentsTree, type CommentsBodyFetchSource } from '../thunks/commentsRequests';
 import { signedOut } from './sessionSlice';
 import { clearData } from './rowSlice';
 
@@ -14,6 +12,16 @@ export interface CommentsEntry {
   showSubmitHeading: boolean;
   comments: CommentItem[];
   parentIDs: number[];
+  /**
+   * This section's own incognito / cognito for comment reads (tree and body fetches).
+   * Unset: incognito (the default, signed in or not).
+   */
+  incognito?: boolean;
+  /**
+   * Queues of body fetches in flight in this section, by heading loader: `auto` (auto + rescan
+   * sources, the rescan bubble) and `selected` (the selected comments' refresh bubble).
+   */
+  bodyFetching?: { auto: number; selected: number };
 }
 
 type CommentsByKey = Record<number, CommentsEntry>;
@@ -24,14 +32,8 @@ export interface CommentsState {
   quiz: CommentsByKey;
 }
 
-/** Payload for toggleCommentsOpen */
-export interface ToggleCommentsOpenPayload {
-  _for: CommentsFor;
-  commentsId: number;
-}
-
-/** Payload for toggleSubmitHeading */
-export interface ToggleSubmitHeadingPayload {
+/** One content's comments section. */
+export interface CommentsSection {
   _for: CommentsFor;
   commentsId: number;
 }
@@ -42,60 +44,125 @@ const initialState: CommentsState = {
   quiz: {},
 };
 
+const newEntry = (isOpen: boolean): CommentsEntry => ({
+  isOpen,
+  showSubmitHeading: isOpen,
+  parentIDs: [],
+  comments: [],
+});
+
+/** The tree's "0:0" item: base64 of the comma-separated container ids the next fetches start from. */
+const extractParentIds = (comments: CommentItem[]): number[] => {
+  const special = comments.find((c) => String(c.id) === '0:0');
+  if (!special?.body) return [];
+  try {
+    return atob(special.body)
+      .split(',')
+      .map((part) => Number(part))
+      .filter((n) => Number.isFinite(n));
+  } catch {
+    return [];
+  }
+};
+
+/** Equal molds (the same comment under several accounts, e.g. planted ones) show once. */
+const moldKey = (c: CommentItem) =>
+  `${c.contentType}:${c.commentId ?? parseCommentId(String(c.id)).commentId}`;
+
 const commentsSlice = createSlice({
   name: 'comments',
   initialState,
   reducers: {
-    toggleCommentsOpen(state, action: PayloadAction<ToggleCommentsOpenPayload>) {
+    toggleCommentsOpen(state, action: PayloadAction<CommentsSection>) {
       const { _for, commentsId } = action.payload;
-      const area = state[_for];
-      if (!area[commentsId]) {
-        area[commentsId] = {
-          showSubmitHeading: true,
-          isOpen: true,
-          parentIDs: [],
-          comments: [],
-        };
-      } else {
-        const nextIsOpen = !area[commentsId].isOpen;
-        area[commentsId].isOpen = nextIsOpen;
-        area[commentsId].showSubmitHeading = nextIsOpen;
+      const entry = state[_for][commentsId];
+      if (!entry) {
+        state[_for][commentsId] = newEntry(true);
+        return;
       }
+      entry.isOpen = !entry.isOpen;
+      entry.showSubmitHeading = entry.isOpen;
     },
-    toggleSubmitHeading(
-      state,
-      action: PayloadAction<ToggleSubmitHeadingPayload>
-    ) {
+    toggleSubmitHeading(state, action: PayloadAction<CommentsSection>) {
       const { _for, commentsId } = action.payload;
-      const area = state[_for];
-      if (!area[commentsId]) {
-        area[commentsId] = {
-          showSubmitHeading: true,
-          isOpen: false,
-          parentIDs: [],
-          comments: [],
-        };
-      } else {
-        area[commentsId].showSubmitHeading = !area[commentsId].showSubmitHeading;
-      }
+      const entry = state[_for][commentsId];
+      if (entry) entry.showSubmitHeading = !entry.showSubmitHeading;
+    },
+    /** Select / unselect comments (hasMoreReplies): avatar clicks and the heading's select / unselect all. */
+    setCommentsSelected(state, action: PayloadAction<CommentsSection & { ids: string[]; selected: boolean }>) {
+      const { _for, commentsId, ids, selected } = action.payload;
+      const wanted = new Set(ids.map(String));
+      state[_for][commentsId]?.comments.forEach((comment) => {
+        if (wanted.has(String(comment.id))) comment.hasMoreReplies = selected;
+      });
+    },
+    /** Heading toggle: flips this section's read mode only; no refetch (the next fetches use it). */
+    toggleCommentsIncognito(state, action: PayloadAction<CommentsSection>) {
+      const { _for, commentsId } = action.payload;
+      const entry = (state[_for][commentsId] ??= newEntry(false));
+      entry.incognito = !(entry.incognito ?? true);
+    },
+    /** Heading loaders: a queue of body fetches started (1) or ended (-1), see bodyFetching. */
+    countCommentsBodyFetch(
+      state,
+      action: PayloadAction<CommentsSection & { source: CommentsBodyFetchSource; step: 1 | -1 }>,
+    ) {
+      const { _for, commentsId, source, step } = action.payload;
+      const entry = state[_for][commentsId];
+      if (!entry) return;
+      const counts = (entry.bodyFetching ??= { auto: 0, selected: 0 });
+      const key = source === 'selected' ? 'selected' : 'auto';
+      counts[key] = Math.max(0, counts[key] + step);
+    },
+    /**
+     * Heading's x badge: drops every comment of this content from the store (nothing is deleted on the
+     * server). parentIDs stay, and isOpen goes back to undefined so the next open refetches.
+     */
+    clearContentComments(state, action: PayloadAction<CommentsSection>) {
+      const { _for, commentsId } = action.payload;
+      const entry = state[_for][commentsId];
+      if (!entry) return;
+      entry.isOpen = undefined;
+      entry.showSubmitHeading = false;
+      entry.comments = [];
     },
   },
   extraReducers: (builder) => {
     builder.addCase(signedOut, () => initialState);
     builder.addCase(clearData, () => initialState);
-    builder.addCase(fetchMessageComments.fulfilled, (state, action) => {
-      const { _for, commentsId, comments, parentIDs, hasMore } = action.payload;
-      const area = state[_for];
-      const current = area[commentsId];
-      const existing = current?.comments ?? [];
-      const existingById = new Map(existing.map((c) => [String(c.id), c]));
-      for (const c of comments) existingById.set(String(c.id), c);
-      area[commentsId] = {
-        isOpen: current?.isOpen ?? true,
-        parentIDs: [...new Set([...(current?.parentIDs ?? []), ...parentIDs])],
-        comments: Array.from(existingById.values()),
-        showSubmitHeading: hasMore,
-      };
+    builder.addCase(fetchCommentsTree.fulfilled, (state, action) => {
+      const { _for, commentsId, userId } = action.meta.arg;
+      const entry = state[_for][commentsId];
+      // Signed out or cleared meanwhile.
+      if (!entry || entry.isOpen === undefined) return;
+      entry.parentIDs = [...new Set([...entry.parentIDs, ...extractParentIds(action.payload)])];
+      entry.showSubmitHeading = entry.isOpen;
+      const ids = new Set(entry.comments.map((c) => String(c.id)));
+      const molds = new Set(entry.comments.map(moldKey));
+      // Tree rows are skeletons: never let one replace a comment already here, or its body would be wiped.
+      for (const comment of action.payload) {
+        const id = String(comment.id);
+        if (id === '0:0' || ids.has(id) || molds.has(moldKey(comment))) continue;
+        ids.add(id);
+        molds.add(moldKey(comment));
+        // Replies come back under the anonymous user (-1:<comment id>); the parent's own id has its user's.
+        const parentNum = userId && comment.parentId?.startsWith('-1:') ? Number(comment.parentId.slice(3)) : 0;
+        entry.comments.push(parentNum > 0 ? { ...comment, parentId: `${userId}:${parentNum}` } : comment);
+      }
+    });
+    // Failed: "show more comments" comes back, so it can be retried.
+    builder.addCase(fetchCommentsTree.rejected, (state, action) => {
+      const { _for, commentsId } = action.meta.arg;
+      const entry = state[_for][commentsId];
+      if (entry) entry.showSubmitHeading = !!entry.isOpen;
+    });
+    builder.addCase(fetchCommentsBody.fulfilled, (state, action) => {
+      const { _for, commentsId } = action.meta.arg;
+      const list = state[_for][commentsId]?.comments ?? [];
+      for (const incoming of action.payload) {
+        const existing = list.find((c) => String(c.id) === String(incoming.id));
+        if (existing) Object.assign(existing, incoming);
+      }
     });
   },
 });
@@ -103,20 +170,18 @@ const commentsSlice = createSlice({
 export const {
   toggleCommentsOpen,
   toggleSubmitHeading,
+  setCommentsSelected,
+  toggleCommentsIncognito,
+  countCommentsBodyFetch,
+  clearContentComments,
 } = commentsSlice.actions;
 
 const EMPTY_COMMENTS: CommentItem[] = [];
-const EMPTY_PARENT_IDS: number[] = [];
 
 export const selectCommentsFor =
   (_for: CommentsFor, commentsId: number) =>
     (state: RootState): CommentItem[] =>
       state.comments[_for]?.[commentsId]?.comments ?? EMPTY_COMMENTS;
-
-export const selectParents =
-  (_for: CommentsFor, commentsId: number) =>
-    (state: RootState): number[] =>
-      state.comments[_for]?.[commentsId]?.parentIDs ?? EMPTY_PARENT_IDS;
 
 export const selectIsCommentsOpen =
   (_for: CommentsFor, commentsId: number) =>

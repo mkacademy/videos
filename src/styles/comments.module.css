@@ -33,8 +33,12 @@
   cursor: pointer;
 }
 
+/*
+ * 1.8rem on every page, the look you get when .course h2 (course.module.css, same specificity) loads
+ * last; the heading tools are sized in em, so they follow it. Pinned here so stylesheet order no longer decides.
+ */
 .sidebarHeading h2 {
-  font-size: 18px;
+  font-size: 1.8rem;
   text-transform: uppercase;
   font-weight: 900;
   letter-spacing: 0.5px;
@@ -205,6 +209,30 @@
   margin: 0 0 0.5em 0;
 }
 
+/* Heading x badge: clears every comment of this content from the store */
+.clearCommentsBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  margin-left: 0.6em;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #c62828;
+  color: #fff;
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.clearCommentsBadge:hover {
+  background: #e53935;
+}
+
 /* Author name in italics when it can collapse/hide deeper replies */
 .authorNameCollapsible {
   font-style: italic;
@@ -239,23 +267,72 @@
   color: #9dceff;
 }
 
-.messageIconButton {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 1.6rem;
-  height: 1.6rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+/* Payload comments: one background per kind, instead of the base64 text */
+.commentRow.kind_tutorial,
+.commentRow.kind_tutorial:hover {
+  background-color: #1d4e89;
 }
 
-.messageIconImage {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.commentRow.kind_course,
+.commentRow.kind_course:hover {
+  background-color: #7b1e3a;
+}
+
+.commentRow.kind_quiz,
+.commentRow.kind_quiz:hover {
+  background-color: #5b2a86;
+}
+
+.kind_tutorial,
+.kind_course,
+.kind_quiz {
+  border-radius: 4px;
+  overflow: auto;
+}
+
+.kind_tutorial .rightContent,
+.kind_course .rightContent,
+.kind_quiz .rightContent {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.kind_tutorial .rightContent h4,
+.kind_tutorial .rightContent p,
+.kind_course .rightContent h4,
+.kind_course .rightContent p,
+.kind_quiz .rightContent h4,
+.kind_quiz .rightContent p {
+  color: #fff;
+}
+
+.kind_tutorial .rightContent h4 .date,
+.kind_course .rightContent h4 .date,
+.kind_quiz .rightContent h4 .date {
+  color: #ddd;
+}
+
+.payloadSentence {
+  font-style: italic;
+}
+
+/* A message's image slot, at the bottom of the comment: its replies hang off it */
+.commentImage,
+.payloadPlaceholder {
   display: block;
+  clear: both;
+  margin: 1rem auto 0;
+  max-width: 100%;
+}
+
+.commentImage {
+  max-height: 32rem;
+  object-fit: contain;
+}
+
+.payloadPlaceholder {
+  height: 4.5rem;
+  object-fit: contain;
 }
 
 /* Submit comment form */
@@ -356,25 +433,40 @@
   gap: 0.5rem;
 }
 
-.copyIconHost {
-  position: relative;
-}
-
-.copyIconButton {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 1.6rem;
-  height: 1.6rem;
+/* Heading's comment tools: incognito / cognito, rescan, refresh bodies, select all, unselect all */
+.headingToolButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  margin-left: 0.4em;
   padding: 0;
-  border: 0;
+  border: none;
+  border-radius: 50%;
   background: transparent;
+  line-height: 1;
+  vertical-align: middle;
   cursor: pointer;
+  opacity: 0.8;
 }
 
-.copyIconImage {
-  width: 100%;
-  height: 100%;
+.headingToolButton:hover {
+  opacity: 1;
+  background: rgba(21, 101, 192, 0.12);
+}
+
+.headingToolIcon {
+  width: 1em;
+  height: 1em;
   object-fit: contain;
-  display: block;
+  pointer-events: none;
+}
+
+/* Short-lived line under the heading (e.g. a rescan with nothing to fetch) */
+.headingNotice {
+  margin: 0.75rem 0 0;
+  font-size: 14px;
+  text-align: center;
+  color: #7a7a7a;
 }

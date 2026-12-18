@@ -1,9 +1,49 @@
 import React from 'react';
 import { Col, Row } from 'react-bootstrap';
+import { useSelector } from 'react-redux';
+import type { RootState } from '../../store/types';
+import type { CommentsFor } from '../../store/slices/commentsSlice';
 import CommentRow from './CommentRow';
 import * as styles from '../../styles/comments.module.css';
-import type { CommentFormData } from '../../types/comments';
 import { useCommentsReadOnly } from '../../Hooks/useCommentsReadOnly';
+import { useCommentsHeadingTools } from '../../Hooks/useCommentsHeadingTools';
+import CommentsRoutesDialog from './CommentsRoutesDialog';
+
+const selectAllIcon = new URL('../../Images/selectall.png', import.meta.url).href;
+const unselectAllIcon = new URL('../../Images/unselectall_blue.png', import.meta.url).href;
+const incognitoIcon = new URL('../../Images/commentsIncognito.svg', import.meta.url).href;
+const cognitoIcon = new URL('../../Images/commentsReadingGlasses.svg', import.meta.url).href;
+const bodyRefreshIcon = new URL('../../Images/commentsBodyRefresh.svg', import.meta.url).href;
+const skeletonRescanIcon = new URL('../../Images/commentsSkeletonRescan.svg', import.meta.url).href;
+const loadingIcon = new URL('../../Images/loading.gif', import.meta.url).href;
+
+/**
+ * One icon button of the comments heading (keeps the heading's own click from toggling). `loading`
+ * swaps the icon for loading.gif and ignores clicks.
+ */
+const HeadingTool: React.FC<{ icon: string; label: string; onClick: () => void; loading?: boolean }> = ({
+  icon, label, onClick, loading = false,
+}) => {
+  const title = loading ? `${label} (loading…)` : label;
+  return (
+    <button
+      type="button"
+      className={styles['headingToolButton']}
+      title={title}
+      aria-label={title}
+      aria-busy={loading || undefined}
+      aria-disabled={loading || undefined}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (loading) return;
+        onClick();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <img src={loading ? loadingIcon : icon} alt="" className={styles['headingToolIcon']} />
+    </button>
+  );
+};
 
 export type {
   CommentItem,
@@ -31,17 +71,15 @@ export interface CommentsProps {
   commentsId: number;
   headingYourComment?: string;
   headingCommentCount?: string;
-  formErrorMessage?: React.ReactNode;
-  _for: 'course' | 'quiz' | 'tutorial';
-  onSubmitComment?: (data: CommentFormData) => void;
+  _for: CommentsFor;
 }
 
-const defaultLoadMoreLabel = 'show more comments';
+const defaultHeadingYourComment = 'show more comments';
 
 const Comments: React.FC<CommentsProps> = ({
   commentsId,
   headingCommentCount,
-  headingYourComment = defaultLoadMoreLabel,
+  headingYourComment = defaultHeadingYourComment,
   _for,
 }) => {
   const {
@@ -49,15 +87,39 @@ const Comments: React.FC<CommentsProps> = ({
     countLabel,
     headingLabel,
     displayItems,
+    expandedMoreReplies,
     handleToggleComments,
+    handleClearComments,
+    comments,
     shouldShowSubmitHeading,
     handleToggleSubmitHeading,
     isSubmitHeadingLoading,
+    onToggleSelected,
+    onShowMoreReplies,
+    toggleDepthReplies,
   } = useCommentsReadOnly({
     commentsId,
     headingCommentCount,
     _for,
   });
+  const {
+    isIncognito,
+    handleToggleIncognito,
+    handleRefreshBodies,
+    handleRescanSkeletons,
+    isBodyFetchingAuto,
+    isBodyFetchingSelected,
+    routesDialog,
+    closeRoutesDialog,
+    applyRoutes,
+    handleSelectAll,
+    handleUnselectAll,
+    notice,
+  } = useCommentsHeadingTools(_for, commentsId, comments);
+  /** Selected (hasMoreReplies) comments of this section: refresh and unselect all show while any exist. */
+  const hasSelectedComments = comments.some((comment) => comment.hasMoreReplies);
+  /** Signed out: no incognito toggle (every read is anonymous). */
+  const authenticated = useSelector((state: RootState) => state.session.authenticated);
 
   return (
     <div className={styles['root']}>
@@ -81,8 +143,54 @@ const Comments: React.FC<CommentsProps> = ({
                   : 'Click here to view comments'
               }
             >
-              <h2>{headingLabel}</h2>
+              <h2>
+                {headingLabel}
+                {/* This section's read mode only; shown even with 0 comments. Signed in only. */}
+                {isOpen && authenticated && (
+                  <HeadingTool
+                    icon={isIncognito ? incognitoIcon : cognitoIcon}
+                    label={isIncognito
+                      ? 'Comments read incognito: click to read them as your account (cognito)'
+                      : 'Comments read as your account: click to read them incognito'}
+                    onClick={handleToggleIncognito}
+                  />
+                )}
+                {/* Always shown: fetch the bodies of this section's skeletons; spins for the auto body fetches too. */}
+                {isOpen && (
+                  <HeadingTool
+                    icon={skeletonRescanIcon}
+                    label="Rescan: fetch the bodies of this section's skeleton comments"
+                    onClick={handleRescanSkeletons}
+                    loading={isBodyFetchingAuto}
+                  />
+                )}
+                {isOpen && comments.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles['clearCommentsBadge']}
+                    title="Clear all comments for this content"
+                    aria-label={`Clear all ${comments.length} comments for this content`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleClearComments();
+                    }}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    ×
+                  </button>
+                )}
+                {isOpen && hasSelectedComments && (
+                  <HeadingTool icon={bodyRefreshIcon} label="Refresh the selected comments' bodies" onClick={handleRefreshBodies} loading={isBodyFetchingSelected} />
+                )}
+                {isOpen && comments.length > 0 && (
+                  <HeadingTool icon={selectAllIcon} label="Select all comments" onClick={handleSelectAll} />
+                )}
+                {isOpen && hasSelectedComments && (
+                  <HeadingTool icon={unselectAllIcon} label="Unselect all comments" onClick={handleUnselectAll} />
+                )}
+              </h2>
             </div>
+            {notice && <p role="status" className={styles['headingNotice']}>{notice}</p>}
             {isOpen && (
               <div className={styles['content']}>
                 <ul className={styles['commentsList']}>
@@ -91,6 +199,7 @@ const Comments: React.FC<CommentsProps> = ({
                     const { comment, depth, showMore } = item;
                     const commentIdStr = String(comment.id);
                     const runLength = showMore?.comments.length ?? 0;
+                    const isExpanded = expandedMoreReplies.has(commentIdStr);
                     return (
                       <CommentRow
                         key={commentIdStr}
@@ -99,7 +208,10 @@ const Comments: React.FC<CommentsProps> = ({
                         commentId={commentIdStr}
                         depth={depth}
                         runLength={runLength}
-                        isExpanded={false}
+                        isExpanded={isExpanded}
+                        onToggleSelected={onToggleSelected}
+                        onShowMoreReplies={onShowMoreReplies}
+                        onToggleDepthReplies={toggleDepthReplies}
                       />
                     );
                   })}
@@ -135,6 +247,7 @@ const Comments: React.FC<CommentsProps> = ({
           </div>
         </Col>
       </Row>
+      <CommentsRoutesDialog state={routesDialog} onHide={closeRoutesDialog} onConfirm={applyRoutes} />
     </div>
   );
 };

@@ -3,7 +3,7 @@ import type {
   CommentContentType,
   CommentItem,
 } from '../types/comments';
-import type { CommentContentQuery } from './comments-api-messagesOn-mutations';
+import type { CommentContentQuery } from './comments-api-trees';
 import { parseCommentId } from '../types/comments';
 
 export interface LatestChildCommentSelectionArgs {
