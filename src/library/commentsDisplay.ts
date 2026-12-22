@@ -19,6 +19,8 @@ function isRootParentId(parentId: string | undefined): boolean {
  *   "run": the contiguous block of descendants with depth in (d, d + MAX_DEPTH].
  * - expandedMoreReplies is keyed by the tier-boundary comment's id. When that id is
  *   present, its run is rendered; otherwise the run is hidden and exposed via showMore.
+ * - collapsedReplies holds the comments (any depth) collapsed by the user. All their descendants
+ *   are hidden, whatever the rules above say, and exposed via showMore.
  */
 
 export function getCommentDepth(
@@ -54,12 +56,25 @@ export function sortCommentsDepthFirst(
   return out;
 }
 
+/** Ids of every comment under the given ones, at any depth (a given id is in it only when under another). */
+export function getDescendantIds(comments: CommentItem[], ids: Iterable<string>): Set<string> {
+  const roots = new Set(ids);
+  const out = new Set<string>();
+  // Parents come before their children in this order.
+  for (const c of sortCommentsDepthFirst(comments)) {
+    const parentId = String(c.parentId ?? '');
+    if (roots.has(parentId) || out.has(parentId)) out.add(String(c.id));
+  }
+  return out;
+}
+
 export type DisplayItem = {
   type: 'comment';
   comment: CommentItem;
   depth: number;
   /** The comment has replies in the store, shown or collapsed. */
   hasReplies: boolean;
+  /** The collapsed replies, when there are any. */
   showMore?: { comments: CommentItem[]; depths: number[] };
 };
 
@@ -112,7 +127,8 @@ export function buildDisplayItems(
   comments: CommentItem[],
   getDepth: (c: CommentItem) => number,
   expandedMoreReplies: Set<CommentItem['id']>,
-  maxDepth: number
+  maxDepth: number,
+  collapsedReplies: Set<CommentItem['id']>
 ): DisplayItem[] {
   const sorted = sortCommentsDepthFirst(comments);
   const byId = new Map<string, CommentItem>(
@@ -185,9 +201,11 @@ export function buildDisplayItems(
 
   // Second pass: build the flattened display items based on expansion state.
   const items: DisplayItem[] = [];
+  const hiddenIds = getDescendantIds(sorted, collapsedReplies);
 
   for (const comment of sorted) {
     const idStr = String(comment.id);
+    if (hiddenIds.has(idStr)) continue;
     const depth = depthsById.get(idStr) ?? 0;
 
     const isBaseVisible = depth <= maxDepth;
@@ -197,6 +215,21 @@ export function buildDisplayItems(
 
     const isVisible = isBaseVisible || ownerExpanded;
     if (!isVisible) continue;
+
+    if (collapsedReplies.has(idStr)) {
+      const under = getDescendantIds(sorted, [idStr]);
+      const replies = sorted.filter((c) => under.has(String(c.id)));
+      items.push({
+        type: 'comment',
+        comment,
+        depth,
+        hasReplies: replies.length > 0,
+        showMore: replies.length > 0
+          ? { comments: replies, depths: replies.map((c) => depthsById.get(String(c.id)) ?? 0) }
+          : undefined,
+      });
+      continue;
+    }
 
     const run = runsByBoundaryId.get(idStr);
     const isExpanded = expandedMoreReplies.has(idStr);

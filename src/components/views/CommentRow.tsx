@@ -28,14 +28,19 @@ export interface CommentRowProps {
   commentsId: number;
   commentId: string;
   depth: number;
-  /** Number of replies in the collapsed "run" for this comment (structural, from buildDisplayItems). Row derives hasShowMore from this, hasReplies and store's comment.hasMoreReplies. */
+  /** Number of replies in the collapsed "run" for this comment (structural, from buildDisplayItems). Above 0, the row offers "show collapsed replies". */
   runLength: number;
   /** The comment has replies in the store, shown or collapsed. */
   hasReplies: boolean;
   isExpanded: boolean;
   /** Avatar click: select / unselect (hasMoreReplies). */
   onToggleSelected: (id: string, selected: boolean) => void;
+  /** This comment's "show more replies" was just clicked: reads "loading... please wait". */
+  isLoadingReplies: boolean;
+  /** Another comment's replies are loading: no "show more replies" here meanwhile. */
+  hideShowMoreReplies: boolean;
   onShowMoreReplies: (comment: CommentItem) => void;
+  onShowCollapsedReplies: (id: string) => void;
   onToggleDepthReplies: (id: string) => void;
 }
 
@@ -49,7 +54,10 @@ const CommentRow = React.memo(function CommentRow({
   hasReplies,
   isExpanded,
   onToggleSelected,
+  isLoadingReplies,
+  hideShowMoreReplies,
   onShowMoreReplies,
+  onShowCollapsedReplies,
   onToggleDepthReplies,
 }: CommentRowProps) {
   const selector = React.useMemo(
@@ -64,9 +72,10 @@ const CommentRow = React.memo(function CommentRow({
   if (!comment) return null;
 
   const isReply = depth > 0;
-  // Collapsed replies to show, or (selected comments) none in the store yet, so a fetch may find some.
-  const hasShowMore =
-    (runLength > 0 || (comment.hasMoreReplies && !hasReplies)) && !isExpanded;
+  // Replies in the store, but hidden: "show collapsed replies" (no fetch).
+  const hasCollapsedReplies = runLength > 0 && !isExpanded;
+  // Selected, with no reply in the store yet, so a fetch may find some: "show more replies".
+  const canFetchReplies = !!comment.hasMoreReplies && !hasReplies && !isExpanded && !hideShowMoreReplies;
   const bodyIsPayload = payload?.source === 'body';
   // Message comments only: a valid image as is, a widgets payload as the placeholder image.
   const imageurl = comment.imageurl ?? '';
@@ -173,14 +182,27 @@ const CommentRow = React.memo(function CommentRow({
           }}
         />
       )}
-      {hasShowMore && (
+      {(isLoadingReplies || canFetchReplies) && (
         <div style={{ marginLeft: 130 }}>
           <button
             type="button"
             onClick={() => onShowMoreReplies(comment)}
+            disabled={isLoadingReplies}
+            aria-busy={isLoadingReplies || undefined}
             className={styles['collapseButton']}
           >
-            show more replies
+            {isLoadingReplies ? 'loading... please wait' : 'show more replies'}
+          </button>
+        </div>
+      )}
+      {!isLoadingReplies && hasCollapsedReplies && (
+        <div style={{ marginLeft: 130 }}>
+          <button
+            type="button"
+            onClick={() => onShowCollapsedReplies(commentId)}
+            className={styles['collapseButton']}
+          >
+            show collapsed replies
           </button>
         </div>
       )}

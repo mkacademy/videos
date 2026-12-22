@@ -16,6 +16,7 @@ import type { CommentItem } from '../types/comments';
 import {
   getCommentDepth,
   buildDisplayItems as buildDisplayItemsUtil,
+  getDescendantIds,
 } from '../library/commentsDisplay';
 
 export interface UseCommentsReadOnlyParams {
@@ -29,6 +30,9 @@ const defaultHeadingCommentCount = (count: number) => `${count} comments`;
 // Spacing between depth tiers when flattening nested replies.
 // With MAX_DEPTH = 3, tier boundaries are at depths 3, 6, 9, 12, ...
 const MAX_DEPTH = 3;
+
+/** How long a clicked "show more replies" reads "loading... please wait". */
+const SHOW_MORE_REPLIES_LOADING_MS = 2000;
 
 export const useCommentsReadOnly = ({
   commentsId,
@@ -111,12 +115,27 @@ export const useCommentsReadOnly = ({
   const [expandedMoreReplies, setExpandedMoreReplies] = React.useState<
     Set<CommentItem['id']>
   >(new Set());
+  /** Comments whose replies are all hidden (heading's collapse icon or the author's name). */
+  const [collapsedReplies, setCollapsedReplies] = React.useState<
+    Set<CommentItem['id']>
+  >(new Set());
+  /** Comment whose "show more replies" was just clicked; the section's other ones hide meanwhile. */
+  const [loadingRepliesId, setLoadingRepliesId] = React.useState<string | null>(null);
+  const loadingRepliesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearLoadingReplies = React.useCallback(() => {
+    if (loadingRepliesTimerRef.current) clearTimeout(loadingRepliesTimerRef.current);
+    loadingRepliesTimerRef.current = null;
+    setLoadingRepliesId(null);
+  }, []);
+  React.useEffect(() => clearLoadingReplies, [clearLoadingReplies]);
 
   /** Heading's x badge: drops every comment of this content from the store. */
   const handleClearComments = React.useCallback(() => {
     setExpandedMoreReplies(new Set());
+    setCollapsedReplies(new Set());
+    clearLoadingReplies();
     dispatch(clearContentComments({ _for, commentsId }));
-  }, [dispatch, _for, commentsId]);
+  }, [dispatch, _for, commentsId, clearLoadingReplies]);
 
   const byId = React.useMemo(
     () =>
@@ -136,9 +155,10 @@ export const useCommentsReadOnly = ({
         comments,
         getDepth,
         expandedMoreReplies,
-        MAX_DEPTH
+        MAX_DEPTH,
+        collapsedReplies
       ),
-    [comments, getDepth, expandedMoreReplies]
+    [comments, getDepth, expandedMoreReplies, collapsedReplies]
   );
 
   const onToggleSelected = React.useCallback(
@@ -148,73 +168,64 @@ export const useCommentsReadOnly = ({
     [dispatch, _for, commentsId]
   );
 
-  /** Shows the comment's collapsed replies, or fetches them when the store has none. It stays selected. */
+  /** "show collapsed replies": shows this comment's replies already in the store (no fetch). */
+  const onShowCollapsedReplies = React.useCallback((id: string) => {
+    setCollapsedReplies((prev) => new Set([...prev].filter((collapsedId) => collapsedId !== id)));
+    setExpandedMoreReplies((prev) => new Set(prev).add(id));
+  }, []);
+
+  /** "show more replies" (comment with no reply in the store): fetches them at once. It stays selected. */
   const onShowMoreReplies = React.useCallback(
     (comment: CommentItem) => {
-      setExpandedMoreReplies((prev) => new Set(prev).add(String(comment.id)));
+      if (loadingRepliesTimerRef.current) return;
+      setLoadingRepliesId(String(comment.id));
+      loadingRepliesTimerRef.current = setTimeout(clearLoadingReplies, SHOW_MORE_REPLIES_LOADING_MS);
+      onShowCollapsedReplies(String(comment.id));
       void dispatch(fetchCommentReplies(_for, commentsId, comment));
     },
-    [dispatch, _for, commentsId]
+    [dispatch, _for, commentsId, onShowCollapsedReplies, clearLoadingReplies]
   );
 
-  const toggleDepthReplies = React.useCallback(
-    (commentId: CommentItem['id']) => {
-      const targetIdStr = String(commentId);
-      setExpandedMoreReplies((prev) => {
-        const next = new Set(prev);
-        const isCurrentlyExpanded = next.has(targetIdStr);
-
-        if (!isCurrentlyExpanded) {
-          // Expanding only this depth tier.
-          next.add(targetIdStr);
-          return next;
-        }
-
-        // Collapsing: remove this boundary and all descendant tier-boundary
-        // comments under it so everything below this depth is hidden.
-        next.delete(targetIdStr);
-
-        const target = byId.get(targetIdStr);
-        if (!target) return next;
-
-        const targetDepth = getDepth(target);
-
-        for (const c of comments) {
-          const cidStr = String(c.id);
-          if (!next.has(cidStr)) continue;
-
-          const depth = getDepth(c);
-          // Only consider deeper tier-boundary comments.
-          if (!(depth > targetDepth && depth > 0 && depth % MAX_DEPTH === 0)) {
-            continue;
-          }
-
-          // Check if this comment is a descendant of the target boundary.
-          let parentId =
-            c.parentId != null ? String(c.parentId) : null;
-          let isDescendant = false;
-          while (parentId != null) {
-            if (parentId === targetIdStr) {
-              isDescendant = true;
-              break;
-            }
-            const parent = byId.get(parentId);
-            parentId =
-              parent && parent.parentId != null
-                ? String(parent.parentId)
-                : null;
-          }
-
-          if (isDescendant) {
-            next.delete(cidStr);
-          }
-        }
-
-        return next;
-      });
+  /** Hides every reply under these comments. */
+  const collapseReplies = React.useCallback(
+    (ids: string[]) => {
+      const hidden = getDescendantIds(comments, ids);
+      const replied = new Set(comments.map((c) => String(c.parentId ?? '')));
+      setExpandedMoreReplies((prev) => new Set([...prev].filter((id) => !ids.includes(id) && !hidden.has(id))));
+      setCollapsedReplies((prev) => new Set([...prev, ...ids.filter((id) => replied.has(id))]));
     },
-    [byId, comments, getDepth]
+    [comments]
   );
+
+  /** Author name of a comment whose replies were opened: collapses them. */
+  const toggleDepthReplies = React.useCallback(
+    (commentId: CommentItem['id']) => collapseReplies([String(commentId)]),
+    [collapseReplies]
+  );
+
+  /** Highlighted comments with replies in the store. */
+  const selectedWithReplies = React.useCallback((): string[] => {
+    const replied = new Set(comments.map((c) => String(c.parentId ?? '')));
+    return comments.filter((c) => c.hasMoreReplies).map((c) => String(c.id)).filter((id) => replied.has(id));
+  }, [comments]);
+
+  /** Heading's collapse icon: hides every reply under the highlighted comments. Returns how many had replies. */
+  const handleCollapseReplies = React.useCallback((): number => {
+    const ids = selectedWithReplies();
+    if (ids.length > 0) collapseReplies(ids);
+    return ids.length;
+  }, [selectedWithReplies, collapseReplies]);
+
+  /** Heading's uncollapse icon: shows every loaded reply under the highlighted comments, at any depth (no fetch). Returns how many had replies. */
+  const handleUncollapseReplies = React.useCallback((): number => {
+    const ids = selectedWithReplies();
+    if (ids.length === 0) return 0;
+    const opened = new Set([...ids, ...getDescendantIds(comments, ids)]);
+    const replied = new Set(comments.map((c) => String(c.parentId ?? '')));
+    setCollapsedReplies((prev) => new Set([...prev].filter((id) => !opened.has(id))));
+    setExpandedMoreReplies((prev) => new Set([...prev, ...[...opened].filter((id) => replied.has(id))]));
+    return ids.length;
+  }, [selectedWithReplies, comments]);
 
   return {
     isOpen,
@@ -230,6 +241,10 @@ export const useCommentsReadOnly = ({
     handleToggleSubmitHeading,
     onToggleSelected,
     onShowMoreReplies,
+    onShowCollapsedReplies,
+    loadingRepliesId,
+    handleCollapseReplies,
+    handleUncollapseReplies,
     toggleDepthReplies,
   };
 };

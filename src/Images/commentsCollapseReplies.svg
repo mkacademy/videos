@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Collapse replies: a comment bubble over its indented reply line, with two arrows pointing at each other.
+       Gray outline (as commentsSkeletonRescan.svg), one blue accent (the arrows). -->
+  <g fill="none" stroke="#8c8c8c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 12h28a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H20l-7 6v-6H8a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z"/>
+    <path d="M12 20h20M12 26h12"/>
+    <path d="M13 46v7h27"/>
+  </g>
+  <g fill="none" stroke="#1f6fd6" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M52 8v18M45 19l7 7 7-7"/>
+    <path d="M52 56V38M45 45l7-7 7 7"/>
+  </g>
+</svg>

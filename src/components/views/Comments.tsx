@@ -12,6 +12,8 @@ import CommentsRoutesDialog from './CommentsRoutesDialog';
 
 const selectAllIcon = new URL('../../Images/selectall.png', import.meta.url).href;
 const unselectAllIcon = new URL('../../Images/unselectall_blue.png', import.meta.url).href;
+const collapseRepliesIcon = new URL('../../Images/commentsCollapseReplies.svg', import.meta.url).href;
+const uncollapseRepliesIcon = new URL('../../Images/commentsUncollapseReplies.svg', import.meta.url).href;
 const readModeIcons: Record<CommentsReadMode, { icon: string; label: string }> = {
   role: {
     icon: new URL('../../Images/commentsRoleGlasses.svg', import.meta.url).href,
@@ -109,6 +111,10 @@ const Comments: React.FC<CommentsProps> = ({
     isSubmitHeadingLoading,
     onToggleSelected,
     onShowMoreReplies,
+    onShowCollapsedReplies,
+    loadingRepliesId,
+    handleCollapseReplies,
+    handleUncollapseReplies,
     toggleDepthReplies,
   } = useCommentsReadOnly({
     commentsId,
@@ -128,6 +134,7 @@ const Comments: React.FC<CommentsProps> = ({
     handleSelectAll,
     handleUnselectAll,
     notice,
+    showNoRepliesNotice,
   } = useCommentsHeadingTools(_for, commentsId, comments);
   /** Selected (hasMoreReplies) comments of this section: refresh and unselect all show while any exist. */
   const hasSelectedComments = comments.some((comment) => comment.hasMoreReplies);
@@ -199,6 +206,13 @@ const Comments: React.FC<CommentsProps> = ({
                 {isOpen && hasSelectedComments && (
                   <HeadingTool icon={unselectAllIcon} label="Unselect all comments" onClick={handleUnselectAll} />
                 )}
+                {/* Signed out too: hide / show the loaded replies of the selected comments. */}
+                {isOpen && hasSelectedComments && (
+                  <>
+                    <HeadingTool icon={collapseRepliesIcon} label="Collapse the replies of the selected comments" onClick={() => { if (handleCollapseReplies() === 0) showNoRepliesNotice(); }} />
+                    <HeadingTool icon={uncollapseRepliesIcon} label="Uncollapse the replies of the selected comments (loaded ones, no fetch)" onClick={() => { if (handleUncollapseReplies() === 0) showNoRepliesNotice(); }} />
+                  </>
+                )}
               </h2>
             </div>
             {notice && <p role="status" className={styles['headingNotice']}>{notice}</p>}
@@ -222,7 +236,10 @@ const Comments: React.FC<CommentsProps> = ({
                         hasReplies={hasReplies}
                         isExpanded={isExpanded}
                         onToggleSelected={onToggleSelected}
+                        isLoadingReplies={loadingRepliesId === commentIdStr}
+                        hideShowMoreReplies={loadingRepliesId !== null && loadingRepliesId !== commentIdStr}
                         onShowMoreReplies={onShowMoreReplies}
+                        onShowCollapsedReplies={onShowCollapsedReplies}
                         onToggleDepthReplies={toggleDepthReplies}
                       />
                     );

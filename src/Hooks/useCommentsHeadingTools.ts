@@ -18,6 +18,7 @@ const AUTHOR_TYPES: CommentAuthorType[] = ['b', 'm', 'u'];
 
 const NO_SKELETONS_NOTICE =
   "No skeleton comments to fetch in this section. To refetch the selected comments' bodies, select them and use the refresh bubble with text lines.";
+const NO_LOADED_REPLIES_NOTICE = 'The selected comments have no loaded replies';
 const NOTICE_MS = 6000;
 
 /**
@@ -70,6 +71,8 @@ export const useCommentsHeadingTools = (_for: CommentsFor, commentsId: number, c
     isBodyFetchingAuto,
     isBodyFetchingSelected,
     notice,
+    /** Collapse / uncollapse replies, when no selected comment has replies in the store. */
+    showNoRepliesNotice: () => setNotice(NO_LOADED_REPLIES_NOTICE),
     routesDialog,
     closeRoutesDialog: () => setRoutesDialog(null),
     applyRoutes,
