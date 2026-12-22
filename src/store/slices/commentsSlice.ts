@@ -3,6 +3,7 @@ import type { RootState } from '../types';
 import { CommentItem, parseCommentId } from '../../types/comments';
 import { fetchCommentsBody, fetchCommentsTree, type CommentsBodyFetchSource } from '../thunks/commentsRequests';
 import { signedOut } from './sessionSlice';
+import { nextCommentsReadMode, type CommentsReadMode } from '../../library/commentsReadMode';
 import { clearData } from './rowSlice';
 
 export type CommentsFor = 'course' | 'quiz' | 'tutorial';
@@ -13,10 +14,12 @@ export interface CommentsEntry {
   comments: CommentItem[];
   parentIDs: number[];
   /**
-   * This section's own incognito / cognito for comment reads (tree and body fetches).
-   * Unset: incognito (the default, signed in or not).
+   * This section's own read mode (tree and body fetches). Unset: the default (see
+   * effectiveCommentsReadMode).
    */
-  incognito?: boolean;
+  readMode?: CommentsReadMode;
+  /** The last tree read completed under each parent (commentsReadKey): repeating it only asks for newer comments. */
+  readKeys?: string[];
   /**
    * Queues of body fetches in flight in this section, by heading loader: `auto` (auto + rescan
    * sources, the rescan bubble) and `selected` (the selected comments' refresh bubble).
@@ -96,11 +99,11 @@ const commentsSlice = createSlice({
         if (wanted.has(String(comment.id))) comment.hasMoreReplies = selected;
       });
     },
-    /** Heading toggle: flips this section's read mode only; no refetch (the next fetches use it). */
-    toggleCommentsIncognito(state, action: PayloadAction<CommentsSection>) {
-      const { _for, commentsId } = action.payload;
+    /** Heading icon: the read mode after `current` (the section's effective one); no refetch (the next fetches use it). */
+    cycleCommentsReadMode(state, action: PayloadAction<CommentsSection & { current: CommentsReadMode }>) {
+      const { _for, commentsId, current } = action.payload;
       const entry = (state[_for][commentsId] ??= newEntry(false));
-      entry.incognito = !(entry.incognito ?? true);
+      entry.readMode = nextCommentsReadMode(current);
     },
     /** Heading loaders: a queue of body fetches started (1) or ended (-1), see bodyFetching. */
     countCommentsBodyFetch(
@@ -125,18 +128,24 @@ const commentsSlice = createSlice({
       entry.isOpen = undefined;
       entry.showSubmitHeading = false;
       entry.comments = [];
+      delete entry.readKeys;
     },
   },
   extraReducers: (builder) => {
     builder.addCase(signedOut, () => initialState);
     builder.addCase(clearData, () => initialState);
     builder.addCase(fetchCommentsTree.fulfilled, (state, action) => {
-      const { _for, commentsId, userId } = action.meta.arg;
+      const { _for, commentsId, userId, readKey } = action.meta.arg;
       const entry = state[_for][commentsId];
       // Signed out or cleared meanwhile.
       if (!entry || entry.isOpen === undefined) return;
       entry.parentIDs = [...new Set([...entry.parentIDs, ...extractParentIds(action.payload)])];
       entry.showSubmitHeading = entry.isOpen;
+      // One reader per parent, the last one: after a switch the next read starts over, or a comment only that
+      // reader sees, posted before the latest one loaded, would never come.
+      const readParent = readKey?.slice(readKey.lastIndexOf('|'));
+      if (readKey && readParent)
+        entry.readKeys = [...(entry.readKeys ?? []).filter((key) => !key.endsWith(readParent)), readKey];
       const ids = new Set(entry.comments.map((c) => String(c.id)));
       const molds = new Set(entry.comments.map(moldKey));
       // Tree rows are skeletons: never let one replace a comment already here, or its body would be wiped.
@@ -171,7 +180,7 @@ export const {
   toggleCommentsOpen,
   toggleSubmitHeading,
   setCommentsSelected,
-  toggleCommentsIncognito,
+  cycleCommentsReadMode,
   countCommentsBodyFetch,
   clearContentComments,
 } = commentsSlice.actions;

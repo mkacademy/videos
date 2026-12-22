@@ -3,6 +3,7 @@ import { Col, Row } from 'react-bootstrap';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store/types';
 import type { CommentsFor } from '../../store/slices/commentsSlice';
+import type { CommentsReadMode } from '../../library/commentsReadMode';
 import CommentRow from './CommentRow';
 import * as styles from '../../styles/comments.module.css';
 import { useCommentsReadOnly } from '../../Hooks/useCommentsReadOnly';
@@ -11,8 +12,20 @@ import CommentsRoutesDialog from './CommentsRoutesDialog';
 
 const selectAllIcon = new URL('../../Images/selectall.png', import.meta.url).href;
 const unselectAllIcon = new URL('../../Images/unselectall_blue.png', import.meta.url).href;
-const incognitoIcon = new URL('../../Images/commentsIncognito.svg', import.meta.url).href;
-const cognitoIcon = new URL('../../Images/commentsReadingGlasses.svg', import.meta.url).href;
+const readModeIcons: Record<CommentsReadMode, { icon: string; label: string }> = {
+  role: {
+    icon: new URL('../../Images/commentsRoleGlasses.svg', import.meta.url).href,
+    label: 'Comments read as your role: everything your role can see. Click to read only your own',
+  },
+  mine: {
+    icon: new URL('../../Images/commentsReadingGlasses.svg', import.meta.url).href,
+    label: 'Comments read as your account: only your own. Click to read them incognito',
+  },
+  incognito: {
+    icon: new URL('../../Images/commentsIncognito.svg', import.meta.url).href,
+    label: 'Comments read incognito: what signed-out readers see. Click to read them as your role',
+  },
+};
 const bodyRefreshIcon = new URL('../../Images/commentsBodyRefresh.svg', import.meta.url).href;
 const skeletonRescanIcon = new URL('../../Images/commentsSkeletonRescan.svg', import.meta.url).href;
 const loadingIcon = new URL('../../Images/loading.gif', import.meta.url).href;
@@ -103,8 +116,8 @@ const Comments: React.FC<CommentsProps> = ({
     _for,
   });
   const {
-    isIncognito,
-    handleToggleIncognito,
+    readMode,
+    handleCycleReadMode,
     handleRefreshBodies,
     handleRescanSkeletons,
     isBodyFetchingAuto,
@@ -118,7 +131,7 @@ const Comments: React.FC<CommentsProps> = ({
   } = useCommentsHeadingTools(_for, commentsId, comments);
   /** Selected (hasMoreReplies) comments of this section: refresh and unselect all show while any exist. */
   const hasSelectedComments = comments.some((comment) => comment.hasMoreReplies);
-  /** Signed out: no incognito toggle (every read is anonymous). */
+  /** Signed out: no read mode icon (every read is anonymous). */
   const authenticated = useSelector((state: RootState) => state.session.authenticated);
 
   return (
@@ -148,11 +161,9 @@ const Comments: React.FC<CommentsProps> = ({
                 {/* This section's read mode only; shown even with 0 comments. Signed in only. */}
                 {isOpen && authenticated && (
                   <HeadingTool
-                    icon={isIncognito ? incognitoIcon : cognitoIcon}
-                    label={isIncognito
-                      ? 'Comments read incognito: click to read them as your account (cognito)'
-                      : 'Comments read as your account: click to read them incognito'}
-                    onClick={handleToggleIncognito}
+                    icon={readModeIcons[readMode].icon}
+                    label={readModeIcons[readMode].label}
+                    onClick={handleCycleReadMode}
                   />
                 )}
                 {/* Always shown: fetch the bodies of this section's skeletons; spins for the auto body fetches too. */}

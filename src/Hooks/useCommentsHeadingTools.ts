@@ -1,9 +1,9 @@
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../store/types';
-import { setCommentsSelected, toggleCommentsIncognito, type CommentsFor } from '../store/slices/commentsSlice';
+import { setCommentsSelected, cycleCommentsReadMode, type CommentsFor } from '../store/slices/commentsSlice';
 import { refreshSelectedBodies, rescanSkeletons } from '../store/thunks/comments';
-import { effectiveCommentsIncognito } from '../library/commentsReadMode';
+import { effectiveCommentsReadMode } from '../library/commentsReadMode';
 import type { CommentAuthorType, CommentItem } from '../types/comments';
 
 export type CommentsRoutesMode = 'select' | 'unselect';
@@ -21,12 +21,12 @@ const NO_SKELETONS_NOTICE =
 const NOTICE_MS = 6000;
 
 /**
- * Comments heading tools scoped to one section: the read mode toggle, the two body refreshes and
+ * Comments heading tools scoped to one section: the read mode icon, the two body refreshes and
  * select all / unselect all by author route (one route acts at once, several open CommentsRoutesDialog).
  */
 export const useCommentsHeadingTools = (_for: CommentsFor, commentsId: number, comments: CommentItem[]) => {
   const dispatch = useDispatch<AppDispatch>();
-  const isIncognito = useSelector((state: RootState) => effectiveCommentsIncognito(state, _for, commentsId));
+  const readMode = useSelector((state: RootState) => effectiveCommentsReadMode(state, _for, commentsId));
   const isBodyFetchingAuto = useSelector((state: RootState) =>
     (state.comments[_for]?.[commentsId]?.bodyFetching?.auto ?? 0) > 0);
   const isBodyFetchingSelected = useSelector((state: RootState) =>
@@ -60,9 +60,9 @@ export const useCommentsHeadingTools = (_for: CommentsFor, commentsId: number, c
   };
 
   return {
-    isIncognito,
+    readMode,
     // Read mode of this section only; no refetch, the next fetches use it.
-    handleToggleIncognito: () => dispatch(toggleCommentsIncognito({ _for, commentsId })),
+    handleCycleReadMode: () => dispatch(cycleCommentsReadMode({ _for, commentsId, current: readMode })),
     handleRefreshBodies: () => dispatch(refreshSelectedBodies(_for, commentsId)),
     handleRescanSkeletons: () => {
       if (dispatch(rescanSkeletons(_for, commentsId)) === 0) setNotice(NO_SKELETONS_NOTICE);

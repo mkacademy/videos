@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Comments read as the active role (token, public view): the incognito hat over yellow glasses, line style like
+       the other comments heading icons. Gray outlines (the select-all gray, readable under dark readers), one yellow accent (the lenses). -->
+  <g fill="none" stroke="#8c8c8c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- hat crown and brim -->
+    <path d="M18 26l4-14c.6-2 2.6-3 4.6-2.2L32 12l5.4-2.2c2-.8 4 .2 4.6 2.2l4 14"/>
+    <path d="M6 28c8 4 44 4 52 0"/>
+    <path d="M19 22h26"/>
+  </g>
+  <g fill="#f2b61d" stroke="#f2b61d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- glasses -->
+    <circle cx="21" cy="43" r="7"/>
+    <circle cx="43" cy="43" r="7"/>
+    <path d="M28 42c2.6-2 5.4-2 8 0" fill="none"/>
+  </g>
+</svg>

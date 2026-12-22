@@ -11,7 +11,7 @@ import {
   type CommentsTreePayload,
   type CommentsTreeQueries,
 } from './comments-api-trees';
-import { commentReadSessionFields, isPrivateViewOf } from './commentsReadMode';
+import { commentReadSessionFields, isPrivateCommentsRead, type CommentsReadMode } from './commentsReadMode';
 import type { RootState } from '../store/types';
 import type { CommentAuthorType } from '../types/comments';
 
@@ -26,8 +26,8 @@ export interface CommentsTreeRootArgs {
   getState: () => RootState;
   parentIDs: number[];
   commentsId: number;
-  /** The section's read mode (effectiveCommentsIncognito). */
-  isIncognito: boolean;
+  /** The section's read mode (effectiveCommentsReadMode). */
+  readMode: CommentsReadMode;
 }
 
 /** Reply trees: the children of one comment. */
@@ -36,8 +36,8 @@ export interface CommentsTreeReplyArgs {
   getState: () => RootState;
   parentIDs: number[];
   commentId: number;
-  /** The section's read mode (effectiveCommentsIncognito). */
-  isIncognito: boolean;
+  /** The section's read mode (effectiveCommentsReadMode). */
+  readMode: CommentsReadMode;
 }
 
 interface RoleNames {
@@ -62,13 +62,13 @@ const DEFAULT_QUERY: CommentContentQuery = { isPrivateView: false };
  */
 function buildPayload(
   getState: () => RootState,
-  isIncognito: boolean,
+  readMode: CommentsReadMode,
   groups: LatestCommentItemsByAuthorAndContentType,
   shared: CommentsTreeQueries,
   perRole: (role: RoleNames, freight: CommentContentQuery) => CommentsTreeQueries,
 ): CommentsTreePayload {
   const { session } = getState();
-  const isPrivateView = isPrivateViewOf(isIncognito, session.isPrivate);
+  const isPrivateView = isPrivateCommentsRead(readMode);
   const queries: CommentsTreeQueries = { ...shared };
   ROLES.forEach((role) => {
     const freight = buildCommentContentQueryFromLatestGroups({ groups, authorKey: role.authorKey, isPrivateView });
@@ -76,7 +76,7 @@ function buildPayload(
   });
   return {
     ...queries,
-    ...commentReadSessionFields(session, isIncognito),
+    ...commentReadSessionFields(session, readMode),
   };
 }
 
@@ -98,9 +98,9 @@ const lowersifters = (parentIDs: number[], commentsId: number): CommentContentQu
 
 /** Quiz (and widgets formation) root tree. */
 export function getSiftersDashboardsTreePayload({
-  latestRootCommentItems, getState, parentIDs, commentsId, isIncognito,
+  latestRootCommentItems, getState, parentIDs, commentsId, readMode,
 }: CommentsTreeRootArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestRootCommentItems, {
+  const payload = buildPayload(getState, readMode, latestRootCommentItems, {
     siftersLowersifters: lowersifters(parentIDs, commentsId),
     siftersDashboards: { parentIds: parentIDs, isPrivateView: false, childIds: [commentsId] },
   }, (role, freight) => ({
@@ -113,9 +113,9 @@ export function getSiftersDashboardsTreePayload({
 
 /** Tutorial root tree. */
 export function getSiftersFiltersTreePayload({
-  latestRootCommentItems, getState, parentIDs, commentsId, isIncognito,
+  latestRootCommentItems, getState, parentIDs, commentsId, readMode,
 }: CommentsTreeRootArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestRootCommentItems, {
+  const payload = buildPayload(getState, readMode, latestRootCommentItems, {
     siftersLowersifters: lowersifters(parentIDs, commentsId),
     siftersFilters: { isPrivateView: false, childIds: [commentsId] },
   }, (role, freight) => ({
@@ -128,9 +128,9 @@ export function getSiftersFiltersTreePayload({
 
 /** Course root tree. */
 export function getSiftersHighersiftersTreePayload({
-  latestRootCommentItems, getState, parentIDs, commentsId, isIncognito,
+  latestRootCommentItems, getState, parentIDs, commentsId, readMode,
 }: CommentsTreeRootArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestRootCommentItems, {
+  const payload = buildPayload(getState, readMode, latestRootCommentItems, {
     siftersLowersifters: lowersifters(parentIDs, commentsId),
     siftersHighersifters: { isPrivateView: false, childIds: [commentsId] },
   }, (role, freight) => ({
@@ -151,9 +151,9 @@ const replyRoot = (parentIDs: number[], commentId: number): CommentContentQuery 
 
 /** Replies under a tutorial's message. */
 export function getFiltersInstructionsTreePayload({
-  latestChildrenCommentItems, getState, parentIDs, commentId, isIncognito,
+  latestChildrenCommentItems, getState, parentIDs, commentId, readMode,
 }: CommentsTreeReplyArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestChildrenCommentItems, {
+  const payload = buildPayload(getState, readMode, latestChildrenCommentItems, {
     filtersInstructions: replyRoot(parentIDs, commentId),
   }, (role, freight) => ({
     [`instructions${role.R}`]: DEFAULT_QUERY,
@@ -164,9 +164,9 @@ export function getFiltersInstructionsTreePayload({
 
 /** Replies under a quiz's or course's (or widgets formation's) message. */
 export function getSiftersInstructionsTreePayload({
-  latestChildrenCommentItems, getState, parentIDs, commentId, isIncognito,
+  latestChildrenCommentItems, getState, parentIDs, commentId, readMode,
 }: CommentsTreeReplyArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestChildrenCommentItems, {
+  const payload = buildPayload(getState, readMode, latestChildrenCommentItems, {
     siftersInstructions: replyRoot(parentIDs, commentId),
   }, (role, freight) => ({
     [`instructions${role.R}`]: DEFAULT_QUERY,
@@ -177,9 +177,9 @@ export function getSiftersInstructionsTreePayload({
 
 /** Replies under a quiz comment. */
 export function getSiftersDashboardsTreeReplyPayload({
-  latestChildrenCommentItems, getState, parentIDs, commentId, isIncognito,
+  latestChildrenCommentItems, getState, parentIDs, commentId, readMode,
 }: CommentsTreeReplyArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestChildrenCommentItems, {
+  const payload = buildPayload(getState, readMode, latestChildrenCommentItems, {
     siftersDashboards: replyRoot(parentIDs, commentId),
   }, (role, freight) => ({
     [`dashboards${role.R}`]: DEFAULT_QUERY,
@@ -190,9 +190,9 @@ export function getSiftersDashboardsTreeReplyPayload({
 
 /** Replies under a tutorial comment. */
 export function getSiftersFiltersTreeReplyPayload({
-  latestChildrenCommentItems, getState, parentIDs, commentId, isIncognito,
+  latestChildrenCommentItems, getState, parentIDs, commentId, readMode,
 }: CommentsTreeReplyArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestChildrenCommentItems, {
+  const payload = buildPayload(getState, readMode, latestChildrenCommentItems, {
     siftersFilters: replyRoot(parentIDs, commentId),
   }, (role, freight) => ({
     [`filters${role.R}`]: DEFAULT_QUERY,
@@ -203,9 +203,9 @@ export function getSiftersFiltersTreeReplyPayload({
 
 /** Replies under a course comment. */
 export function getSiftersHighersiftersTreeReplyPayload({
-  latestChildrenCommentItems, getState, parentIDs, commentId, isIncognito,
+  latestChildrenCommentItems, getState, parentIDs, commentId, readMode,
 }: CommentsTreeReplyArgs): CommentsTreePayloadResult {
-  const payload = buildPayload(getState, isIncognito, latestChildrenCommentItems, {
+  const payload = buildPayload(getState, readMode, latestChildrenCommentItems, {
     siftersHighersifters: replyRoot(parentIDs, commentId),
   }, (role, freight) => ({
     [`sifters${role.R}`]: DEFAULT_QUERY,

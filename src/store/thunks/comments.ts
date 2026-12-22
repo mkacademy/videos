@@ -19,8 +19,9 @@ import {
 } from '../../library/commentsTreePayloads';
 import {
   commentReadSessionFields,
-  effectiveCommentsIncognito,
-  isPrivateViewOf,
+  commentsReadKey,
+  effectiveCommentsReadMode,
+  isPrivateCommentsRead,
 } from '../../library/commentsReadMode';
 import { commentBodyPathFor, type CommentsBodyPath } from '../../library/comments-api-body';
 import { countCommentsBodyFetch, type CommentsFor } from '../slices/commentsSlice';
@@ -39,12 +40,16 @@ export const COMMENTS_FETCH_DELAY_MS = 2000;
 const sectionComments = (state: RootState, _for: CommentsFor, commentsId: number): CommentItem[] =>
   state.comments[_for]?.[commentsId]?.comments ?? [];
 
+/** The section's last read under that parent was this one (see commentsReadKey). */
+const hasRead = (state: RootState, _for: CommentsFor, commentsId: number, readKey: string): boolean =>
+  !!state.comments[_for]?.[commentsId]?.readKeys?.includes(readKey);
+
 const hasBody = (comment: CommentItem) => typeof comment.body === 'string' && comment.body.length > 0;
 
 /**
  * Body fetches for `comments`, one comment per request and one request at a time: the warehouse only
  * returns a full image / zip payload (not just its mime type) when take is 1. Each comment is read under
- * the section's read mode (effectiveCommentsIncognito). The queue waits COMMENTS_FETCH_DELAY_MS once; a
+ * the section's read mode (effectiveCommentsReadMode). The queue waits COMMENTS_FETCH_DELAY_MS once; a
  * failed request does not stop the rest, and a comment cleared meanwhile is skipped. Returns how many
  * comments were queued.
  */
@@ -75,7 +80,7 @@ const fetchBodies = (
       for (const [id, { path, userId, commentId }] of queue) {
         const state = getState();
         if (!sectionComments(state, _for, commentsId).some((c) => String(c.id) === id)) continue;
-        const isIncognito = effectiveCommentsIncognito(state, _for, commentsId);
+        const readMode = effectiveCommentsReadMode(state, _for, commentsId);
         await dispatch(fetchCommentsBody({
           _for,
           commentsId,
@@ -86,9 +91,9 @@ const fetchBodies = (
               skip: 0,
               parentIds: [userId],
               childIds: [commentId],
-              isPrivateView: isPrivateViewOf(isIncognito, state.session.isPrivate),
+              isPrivateView: isPrivateCommentsRead(readMode),
             },
-            ...commentReadSessionFields(state.session, isIncognito),
+            ...commentReadSessionFields(state.session, readMode),
           },
         }));
       }
@@ -122,17 +127,22 @@ const ROOT_TREE_BY_FOR: Record<CommentsFor, (args: CommentsTreeRootArgs) => Comm
 export const fetchRootComments = (_for: CommentsFor, commentsId: number): AppThunk<Promise<void>> =>
   async (dispatch, getState) => {
     const state = getState();
+    const readMode = effectiveCommentsReadMode(state, _for, commentsId);
+    const readKey = commentsReadKey(state.session, readMode, 'root');
     const { path, payload } = ROOT_TREE_BY_FOR[_for]({
       getState,
       commentsId,
       parentIDs: state.comments[_for]?.[commentsId]?.parentIDs ?? [],
-      latestRootCommentItems: getLatestRootCommentSelection({
-        entryComments: sectionComments(state, _for, commentsId),
-        rootParentCommentId: commentsId,
-      }),
-      isIncognito: effectiveCommentsIncognito(state, _for, commentsId),
+      // Only newer comments once this reader has read the section; the first read takes them all.
+      latestRootCommentItems: hasRead(state, _for, commentsId, readKey)
+        ? getLatestRootCommentSelection({
+          entryComments: sectionComments(state, _for, commentsId),
+          rootParentCommentId: commentsId,
+        })
+        : {},
+      readMode,
     });
-    await dispatch(fetchTreeThenBodies({ _for, commentsId, path, payload }));
+    await dispatch(fetchTreeThenBodies({ _for, commentsId, path, payload, readKey }));
   };
 
 /** Reply tree under a comment, by that comment's content type. */
@@ -158,17 +168,21 @@ export const fetchCommentReplies = (
   if (parentIDs.length === 0 || !buildReplyTree) return;
   const id = String(comment.id);
   const { commentId, userId } = parseCommentId(id);
+  const readMode = effectiveCommentsReadMode(state, _for, commentsId);
+  const readKey = commentsReadKey(state.session, readMode, id);
   const { path, payload } = buildReplyTree({
     getState,
     commentId,
     parentIDs,
-    latestChildrenCommentItems: getLatestChildCommentSelection({
-      entryComments: sectionComments(state, _for, commentsId),
-      parentIdComposite: id,
-    }),
-    isIncognito: effectiveCommentsIncognito(state, _for, commentsId),
+    latestChildrenCommentItems: hasRead(state, _for, commentsId, readKey)
+      ? getLatestChildCommentSelection({
+        entryComments: sectionComments(state, _for, commentsId),
+        parentIdComposite: id,
+      })
+      : {},
+    readMode,
   });
-  await dispatch(fetchTreeThenBodies({ _for, commentsId, userId, path, payload }));
+  await dispatch(fetchTreeThenBodies({ _for, commentsId, userId, path, payload, readKey }));
 };
 
 /** Heading refresh: the selected comments' bodies again, skeleton or not. */

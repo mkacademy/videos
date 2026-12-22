@@ -40,6 +40,8 @@ export interface FetchCommentsTreeArg {
   userId?: number;
   path: CommentsTreePath;
   payload: CommentsTreePayload;
+  /** This read in the section's readKeys once it succeeds (commentsReadKey); not sent. */
+  readKey?: string;
 }
 
 /** One comments tree (root or replies), as skeletons: no body, author name or date yet. */
