@@ -58,6 +58,8 @@ export type DisplayItem = {
   type: 'comment';
   comment: CommentItem;
   depth: number;
+  /** The comment has replies in the store, shown or collapsed. */
+  hasReplies: boolean;
   showMore?: { comments: CommentItem[]; depths: number[] };
 };
 
@@ -179,6 +181,8 @@ export function buildDisplayItems(
     }
   }
 
+  const repliedIds = new Set(sorted.map((c) => String(c.parentId ?? '')));
+
   // Second pass: build the flattened display items based on expansion state.
   const items: DisplayItem[] = [];
 
@@ -201,7 +205,7 @@ export function buildDisplayItems(
         ? { comments: run.comments, depths: run.depths }
         : undefined;
 
-    items.push({ type: 'comment', comment, depth, showMore });
+    items.push({ type: 'comment', comment, depth, hasReplies: repliedIds.has(idStr), showMore });
   }
 
   return items;

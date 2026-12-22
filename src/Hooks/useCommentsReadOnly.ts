@@ -148,11 +148,11 @@ export const useCommentsReadOnly = ({
     [dispatch, _for, commentsId]
   );
 
-  /** Expands the comment's replies, fetching them when none are loaded yet. It stays selected. */
+  /** Shows the comment's collapsed replies, or fetches them when the store has none. It stays selected. */
   const onShowMoreReplies = React.useCallback(
-    (comment: CommentItem, runWasEmpty: boolean) => {
+    (comment: CommentItem) => {
       setExpandedMoreReplies((prev) => new Set(prev).add(String(comment.id)));
-      if (runWasEmpty) void dispatch(fetchCommentReplies(_for, commentsId, comment));
+      void dispatch(fetchCommentReplies(_for, commentsId, comment));
     },
     [dispatch, _for, commentsId]
   );

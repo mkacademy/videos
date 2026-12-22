@@ -28,12 +28,14 @@ export interface CommentRowProps {
   commentsId: number;
   commentId: string;
   depth: number;
-  /** Number of replies in the collapsed "run" for this comment (structural, from buildDisplayItems). Row derives hasShowMore from this + store's comment.hasMoreReplies. */
+  /** Number of replies in the collapsed "run" for this comment (structural, from buildDisplayItems). Row derives hasShowMore from this, hasReplies and store's comment.hasMoreReplies. */
   runLength: number;
+  /** The comment has replies in the store, shown or collapsed. */
+  hasReplies: boolean;
   isExpanded: boolean;
-  /** Avatar click: select / unselect (hasMoreReplies, shows "show more replies"). */
+  /** Avatar click: select / unselect (hasMoreReplies). */
   onToggleSelected: (id: string, selected: boolean) => void;
-  onShowMoreReplies: (comment: CommentItem, runWasEmpty: boolean) => void;
+  onShowMoreReplies: (comment: CommentItem) => void;
   onToggleDepthReplies: (id: string) => void;
 }
 
@@ -44,6 +46,7 @@ const CommentRow = React.memo(function CommentRow({
   commentId,
   depth,
   runLength,
+  hasReplies,
   isExpanded,
   onToggleSelected,
   onShowMoreReplies,
@@ -61,9 +64,9 @@ const CommentRow = React.memo(function CommentRow({
   if (!comment) return null;
 
   const isReply = depth > 0;
+  // Collapsed replies to show, or (selected comments) none in the store yet, so a fetch may find some.
   const hasShowMore =
-    (comment.hasMoreReplies || runLength > 0) && !isExpanded;
-  const runWasEmpty = runLength === 0;
+    (runLength > 0 || (comment.hasMoreReplies && !hasReplies)) && !isExpanded;
   const bodyIsPayload = payload?.source === 'body';
   // Message comments only: a valid image as is, a widgets payload as the placeholder image.
   const imageurl = comment.imageurl ?? '';
@@ -94,14 +97,14 @@ const CommentRow = React.memo(function CommentRow({
               onToggleSelected(commentId, !comment.hasMoreReplies);
             }
           }}
-          aria-label={`Toggle more replies for ${comment.authorName}`}
+          aria-label={`Select or unselect ${comment.authorName}'s comment (selected comments without replies offer to fetch them)`}
         >
           <img
             src={
               comment.avatarUrl ?? getAvatarForComment(comment.userRole)
             }
             alt=""
-            // Selected (showing "show more replies"): the avatar's background takes the comment's status color.
+            // Selected: the avatar's background takes the comment's status color.
             style={comment.hasMoreReplies ? { backgroundColor: statusColor(comment.status) } : undefined}
           />
         </div>
@@ -174,7 +177,7 @@ const CommentRow = React.memo(function CommentRow({
         <div style={{ marginLeft: 130 }}>
           <button
             type="button"
-            onClick={() => onShowMoreReplies(comment, runWasEmpty)}
+            onClick={() => onShowMoreReplies(comment)}
             className={styles['collapseButton']}
           >
             show more replies

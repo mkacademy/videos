@@ -3,6 +3,7 @@ import type { RootState } from '../types';
 import { CommentItem, parseCommentId } from '../../types/comments';
 import { fetchCommentsBody, fetchCommentsTree, type CommentsBodyFetchSource } from '../thunks/commentsRequests';
 import { signedOut } from './sessionSlice';
+import { placeByTitle } from '../../library/commentParentType';
 import { nextCommentsReadMode, type CommentsReadMode } from '../../library/commentsReadMode';
 import { clearData } from './rowSlice';
 
@@ -167,11 +168,18 @@ const commentsSlice = createSlice({
     });
     builder.addCase(fetchCommentsBody.fulfilled, (state, action) => {
       const { _for, commentsId } = action.meta.arg;
-      const list = state[_for][commentsId]?.comments ?? [];
+      const entry = state[_for][commentsId];
+      if (!entry) return;
       for (const incoming of action.payload) {
-        const existing = list.find((c) => String(c.id) === String(incoming.id));
+        const existing = entry.comments.find((c) => String(c.id) === String(incoming.id));
         if (existing) Object.assign(existing, incoming);
       }
+      // The body's title says what the comment answers: its skeleton may have come under the wrong parent.
+      entry.comments = placeByTitle(
+        entry.comments,
+        new Set(action.payload.map((comment) => String(comment.id))),
+        { type: _for, id: commentsId },
+      );
     });
   },
 });
