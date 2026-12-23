@@ -5,13 +5,12 @@ import {
   setCommentsSelected,
   toggleCommentsOpen,
   toggleSubmitHeading,
-  clearContentComments,
   selectCommentsFor,
   selectIsCommentsOpen,
   selectShouldShowSubmitHeading,
   type CommentsFor,
 } from '../store/slices/commentsSlice';
-import { fetchCommentReplies, fetchRootComments } from '../store/thunks/comments';
+import { clearComments, fetchCommentReplies, fetchRootComments } from '../store/thunks/comments';
 import type { CommentItem } from '../types/comments';
 import {
   getCommentDepth,
@@ -134,7 +133,7 @@ export const useCommentsReadOnly = ({
     setExpandedMoreReplies(new Set());
     setCollapsedReplies(new Set());
     clearLoadingReplies();
-    dispatch(clearContentComments({ _for, commentsId }));
+    dispatch(clearComments(_for, commentsId));
   }, [dispatch, _for, commentsId, clearLoadingReplies]);
 
   const byId = React.useMemo(

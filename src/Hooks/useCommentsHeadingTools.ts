@@ -62,7 +62,7 @@ export const useCommentsHeadingTools = (_for: CommentsFor, commentsId: number, c
 
   return {
     readMode,
-    // Read mode of this section only; no refetch, the next fetches use it.
+    // Read mode of this section only; no refetch, the next fetches use it. Frozen while a heading icon loads.
     handleCycleReadMode: () => dispatch(cycleCommentsReadMode({ _for, commentsId, current: readMode })),
     handleRefreshBodies: () => dispatch(refreshSelectedBodies(_for, commentsId)),
     handleRescanSkeletons: () => {

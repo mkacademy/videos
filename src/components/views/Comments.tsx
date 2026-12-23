@@ -28,16 +28,18 @@ const readModeIcons: Record<CommentsReadMode, { icon: string; label: string }> =
     label: 'Comments read incognito: what signed-out readers see. Click to read them as your role',
   },
 };
+/** Read mode icon while a heading icon shows loading.gif. */
+const READ_MODE_FROZEN_LABEL = 'Comments are still loading: wait to change how they are read';
 const bodyRefreshIcon = new URL('../../Images/commentsBodyRefresh.svg', import.meta.url).href;
 const skeletonRescanIcon = new URL('../../Images/commentsSkeletonRescan.svg', import.meta.url).href;
 const loadingIcon = new URL('../../Images/loading.gif', import.meta.url).href;
 
 /**
  * One icon button of the comments heading (keeps the heading's own click from toggling). `loading`
- * swaps the icon for loading.gif and ignores clicks.
+ * swaps the icon for loading.gif and ignores clicks; `disabled` only ignores clicks.
  */
-const HeadingTool: React.FC<{ icon: string; label: string; onClick: () => void; loading?: boolean }> = ({
-  icon, label, onClick, loading = false,
+const HeadingTool: React.FC<{ icon: string; label: string; onClick: () => void; loading?: boolean; disabled?: boolean }> = ({
+  icon, label, onClick, loading = false, disabled = false,
 }) => {
   const title = loading ? `${label} (loading…)` : label;
   return (
@@ -47,10 +49,10 @@ const HeadingTool: React.FC<{ icon: string; label: string; onClick: () => void; 
       title={title}
       aria-label={title}
       aria-busy={loading || undefined}
-      aria-disabled={loading || undefined}
+      aria-disabled={loading || disabled || undefined}
       onClick={(e) => {
         e.stopPropagation();
-        if (loading) return;
+        if (loading || disabled) return;
         onClick();
       }}
       onKeyDown={(e) => e.stopPropagation()}
@@ -136,6 +138,8 @@ const Comments: React.FC<CommentsProps> = ({
     notice,
     showNoRepliesNotice,
   } = useCommentsHeadingTools(_for, commentsId, comments);
+  /** A heading icon shows loading.gif: the read mode stays as it is until it is done. */
+  const isHeadingLoading = isBodyFetchingAuto || isBodyFetchingSelected;
   /** Selected (hasMoreReplies) comments of this section: refresh and unselect all show while any exist. */
   const hasSelectedComments = comments.some((comment) => comment.hasMoreReplies);
   /** Signed out: no read mode icon (every read is anonymous). */
@@ -169,8 +173,9 @@ const Comments: React.FC<CommentsProps> = ({
                 {isOpen && authenticated && (
                   <HeadingTool
                     icon={readModeIcons[readMode].icon}
-                    label={readModeIcons[readMode].label}
+                    label={isHeadingLoading ? READ_MODE_FROZEN_LABEL : readModeIcons[readMode].label}
                     onClick={handleCycleReadMode}
+                    disabled={isHeadingLoading}
                   />
                 )}
                 {/* Always shown: fetch the bodies of this section's skeletons; spins for the auto body fetches too. */}

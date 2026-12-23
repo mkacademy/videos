@@ -462,6 +462,13 @@
   background: rgba(21, 101, 192, 0.12);
 }
 
+/* Frozen (not the one loading): the read mode icon meanwhile */
+.headingToolButton[aria-disabled='true']:not([aria-busy]) {
+  opacity: 0.35;
+  background: transparent;
+  cursor: not-allowed;
+}
+
 .headingToolIcon {
   width: 1em;
   height: 1em;

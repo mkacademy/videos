@@ -24,7 +24,7 @@ import {
   isPrivateCommentsRead,
 } from '../../library/commentsReadMode';
 import { commentBodyPathFor, type CommentsBodyPath } from '../../library/comments-api-body';
-import { countCommentsBodyFetch, type CommentsFor } from '../slices/commentsSlice';
+import { clearContentComments, countCommentsBodyFetch, type CommentsFor } from '../slices/commentsSlice';
 import {
   fetchCommentsBody,
   fetchCommentsTree,
@@ -46,19 +46,40 @@ const hasRead = (state: RootState, _for: CommentsFor, commentsId: number, readKe
 
 const hasBody = (comment: CommentItem) => typeof comment.body === 'string' && comment.body.length > 0;
 
+/** A section's queue of body fetches in flight; `stop` ends it at once, with the request it is on. */
+interface BodyQueue {
+  _for: CommentsFor;
+  commentsId: number;
+  stop: () => void;
+}
+const bodyQueues = new Set<BodyQueue>();
+
+/** Section cleared: its queues stop and the heading's loader goes away right away. */
+const stopBodyQueues = (_for: CommentsFor, commentsId: number): void => {
+  [...bodyQueues].forEach((queue) => {
+    if (queue._for === _for && queue.commentsId === commentsId) queue.stop();
+  });
+};
+
+/** The screen a comments fetch belongs to: its bodies are only fetched while the user stays on it. */
+const currentScreen = (): string => window.location.pathname;
+
 /**
  * Body fetches for `comments`, one comment per request and one request at a time: the warehouse only
  * returns a full image / zip payload (not just its mime type) when take is 1. Each comment is read under
- * the section's read mode (effectiveCommentsReadMode). The queue waits COMMENTS_FETCH_DELAY_MS once; a
- * failed request does not stop the rest, and a comment cleared meanwhile is skipped. Returns how many
- * comments were queued.
+ * the read mode the section has when the queue starts (effectiveCommentsReadMode; the heading's read mode
+ * icon is frozen meanwhile). The queue waits COMMENTS_FETCH_DELAY_MS once; a failed request does not stop
+ * the rest. Clearing the section stops the queue at once (clearComments); leaving `screen` stops it after
+ * the request it is on. Collapsing the section does not. Returns how many comments were queued.
  */
 const fetchBodies = (
   _for: CommentsFor,
   commentsId: number,
   comments: CommentItem[],
   source: CommentsBodyFetchSource,
+  screen: string = currentScreen(),
 ): AppThunk<number> => (dispatch, getState) => {
+  if (screen !== currentScreen()) return 0;
   const queue = new Map<string, { path: CommentsBodyPath; userId: number; commentId: number }>();
   for (const { id, userRole, contentType, userId, commentId } of comments) {
     if (!userRole
@@ -72,16 +93,35 @@ const fetchBodies = (
   }
   if (queue.size === 0) return 0;
 
+  const readMode = effectiveCommentsReadMode(getState(), _for, commentsId);
+  let stopped = false;
+  let request: { abort?: () => void } | null = null;
+  const end = () => {
+    if (stopped) return;
+    stopped = true;
+    bodyQueues.delete(running);
+    dispatch(countCommentsBodyFetch({ _for, commentsId, source, step: -1 }));
+  };
+  const running: BodyQueue = {
+    _for,
+    commentsId,
+    stop: () => {
+      end();
+      request?.abort?.();
+    },
+  };
+
   const fetchOneByOne = async () => {
     // The heading's loader spins for the whole queue, not per request.
+    bodyQueues.add(running);
     dispatch(countCommentsBodyFetch({ _for, commentsId, source, step: 1 }));
     try {
       await new Promise((resolve) => { setTimeout(resolve, COMMENTS_FETCH_DELAY_MS); });
       for (const [id, { path, userId, commentId }] of queue) {
+        if (stopped || screen !== currentScreen()) break;
         const state = getState();
         if (!sectionComments(state, _for, commentsId).some((c) => String(c.id) === id)) continue;
-        const readMode = effectiveCommentsReadMode(state, _for, commentsId);
-        await dispatch(fetchCommentsBody({
+        const sent = dispatch(fetchCommentsBody({
           _for,
           commentsId,
           path,
@@ -96,24 +136,33 @@ const fetchBodies = (
             ...commentReadSessionFields(state.session, readMode),
           },
         }));
+        request = sent;
+        await sent;
       }
     } finally {
-      dispatch(countCommentsBodyFetch({ _for, commentsId, source, step: -1 }));
+      end();
     }
   };
   void fetchOneByOne();
   return queue.size;
 };
 
+/** Heading's x badge: drops the section's comments and stops the body fetches still queued for them. */
+export const clearComments = (_for: CommentsFor, commentsId: number): AppThunk<void> => (dispatch) => {
+  stopBodyQueues(_for, commentsId);
+  dispatch(clearContentComments({ _for, commentsId }));
+};
+
 /** A tree's skeletons, then the bodies of those not loaded yet (loaded ones keep theirs). */
 const fetchTreeThenBodies = (arg: FetchCommentsTreeArg): AppThunk<Promise<void>> => async (dispatch, getState) => {
   const { _for, commentsId } = arg;
+  const screen = currentScreen();
   const result = await dispatch(fetchCommentsTree(arg));
   if (!fetchCommentsTree.fulfilled.match(result)) return;
   const fetchedIds = new Set(result.payload.map((c) => String(c.id)));
   const skeletons = sectionComments(getState(), _for, commentsId)
     .filter((c) => fetchedIds.has(String(c.id)) && !hasBody(c));
-  dispatch(fetchBodies(_for, commentsId, skeletons, 'auto'));
+  dispatch(fetchBodies(_for, commentsId, skeletons, 'auto', screen));
 };
 
 /** Root comments tree of each area: one request covers bosses, minions and underbosses. */

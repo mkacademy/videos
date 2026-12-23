@@ -6,8 +6,9 @@ import { commentsbodyPath, type CommentsBodyPath, type CommentbodyArgs } from '.
 import type { CommentItem } from '../../types/comments';
 import type { CommentsFor } from '../slices/commentsSlice';
 
-async function postForComments(url: string, body: unknown): Promise<CommentItem[]> {
+async function postForComments(url: string, body: unknown, signal?: AbortSignal): Promise<CommentItem[]> {
   const controller = new AbortController();
+  signal?.addEventListener('abort', () => controller.abort());
   const timeoutId = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetch(url, {
@@ -71,9 +72,10 @@ export interface FetchCommentsBodyArg {
 
 export const fetchCommentsBody = createAsyncThunk<CommentItem[], FetchCommentsBodyArg, { rejectValue: string }>(
   'comments/fetchCommentsBody',
-  async ({ path, payload }, { rejectWithValue }) => {
+  // Aborted when the section is cleared (comments.ts).
+  async ({ path, payload }, { rejectWithValue, signal }) => {
     try {
-      return await postForComments(commentsbodyPath(path), payload);
+      return await postForComments(commentsbodyPath(path), payload, signal);
     } catch (error) {
       return rejectWithValue(messageOf(error));
     }
