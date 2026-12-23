@@ -68,3 +68,6 @@ export const commentsReadKey = (
     ? `incognito|${parent}`
     : `${mode}|${session.fetchRole ?? ''}|${session.curMailer}|${parent}`
 );
+
+/** The parent a commentsReadKey names: `root`, or the composite id of the comment whose replies were read. */
+export const readParentOf = (readKey: string): string => readKey.slice(readKey.lastIndexOf('|') + 1);

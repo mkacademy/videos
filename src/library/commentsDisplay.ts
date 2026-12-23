@@ -68,6 +68,34 @@ export function getDescendantIds(comments: CommentItem[], ids: Iterable<string>)
   return out;
 }
 
+/**
+ * Levels of comments one tree read goes down: gateway's `gateway.comments-tree.max-reply-rounds`. Keep both equal.
+ */
+export const COMMENTS_TREE_MAX_LEVELS = 40;
+
+/**
+ * Ids of the comments the tree reads stopped at: more than `maxLevels` levels under the start of the read that
+ * brought them, so their replies were never asked for. Levels count from 1, starting over under each comment
+ * whose replies were fetched (`fetchedIds`); those are never past the limit themselves.
+ */
+export function getIdsPastTreeLimit(
+  comments: CommentItem[],
+  fetchedIds: Set<string>,
+  maxLevels: number = COMMENTS_TREE_MAX_LEVELS
+): Set<string> {
+  const levels = new Map<string, number>();
+  const out = new Set<string>();
+  // Parents come before their children in this order.
+  for (const c of sortCommentsDepthFirst(comments)) {
+    const id = String(c.id);
+    const parentId = String(c.parentId ?? '');
+    const level = fetchedIds.has(parentId) ? 1 : (levels.get(parentId) ?? 0) + 1;
+    levels.set(id, level);
+    if (level > maxLevels && !fetchedIds.has(id)) out.add(id);
+  }
+  return out;
+}
+
 export type DisplayItem = {
   type: 'comment';
   comment: CommentItem;

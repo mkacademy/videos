@@ -71,12 +71,12 @@ function isValidZipTreeNode(node: unknown): boolean {
  * - Course: numeric id maps to a pennant/slide node (object, no `banners` / `submissions` keys).
  * - Quiz: numeric id maps to `{ banners?, submissions? }` wrapping course trees / submission ids.
  *
- * Barren-only trees `{ "_barren": [...] }` match both tutorial and course generators; this returns
- * `"tutorial"` for that rare case. Returns `null` when tutorial-style arrays are mixed with course-style objects.
+ * Trees of childless roots only, `{ "_barren": [...] }`, look the same for the three kinds: `"barren"`.
+ * Returns `null` when tutorial-style arrays are mixed with course-style objects.
  */
 function zipTreesLikelyKind(
   trees: Record<string, unknown>,
-): "tutorial" | "course" | "quiz" | null {
+): TreesPayloadKind | "barren" | null {
   let sawTutorial = false;
   let sawCourse = false;
   let sawQuiz = false;
@@ -100,17 +100,19 @@ function zipTreesLikelyKind(
   if (sawTutorial) return "tutorial";
   const topKeys = Object.keys(trees);
   if (topKeys.length > 0 && topKeys.every((k) => k === "_barren")) {
-    return "tutorial";
+    return "barren";
   }
   return null;
 }
 
-/**
- * If `body` is valid base64 JSON with a `{ Trees }` zip payload,
- * returns the matching comment content kind from tree shape.
- * Otherwise returns `null` (caller should treat as plain `message`).
- */
-export type ZipPayloadKind = "tutorial" | "course" | "quiz" | "widgets";
+export type TreesPayloadKind = "tutorial" | "course" | "quiz";
+export type ZipPayloadKind = TreesPayloadKind | "widgets";
+
+const TREES_KINDS: readonly unknown[] = ["tutorial", "course", "quiz"];
+
+/** The `Kind: ["course"]` studio writes in its zips; zips made before it have none. */
+const writtenKind = (kind: unknown): TreesPayloadKind | null =>
+  Array.isArray(kind) && TREES_KINDS.includes(kind[0]) ? (kind[0] as TreesPayloadKind) : null;
 
 /** Widgets trees: formation → role → column → number[]; every level may be empty. */
 function isValidWidgetsTrees(trees: unknown): boolean {
@@ -122,8 +124,15 @@ function isValidWidgetsTrees(trees: unknown): boolean {
       Object.entries(cols).every(([ck, comps]) => TREE_NUMERIC_KEY.test(ck) && isNumberArray(comps))));
 }
 
+/**
+ * If `body` is valid base64 JSON with a `{ Trees }` zip payload, returns its kind, from the tree shape.
+ * When every root is childless the shape says nothing: the zip's own `Kind` decides, then `savedKind`
+ * (what the comment or session item is saved as), then tutorial.
+ * Otherwise returns `null` (caller should treat as plain `message`).
+ */
 export function tryInferZipPayloadCommentType(
   body: string,
+  savedKind?: string,
 ): ZipPayloadKind | null {
   const payload = unwrapZipQuote(body);
   if (!payload) return null;
@@ -145,5 +154,7 @@ export function tryInferZipPayloadCommentType(
     return null;
   }
 
-  return zipTreesLikelyKind(obj.Trees as Record<string, unknown>);
+  const kind = zipTreesLikelyKind(obj.Trees as Record<string, unknown>);
+  if (kind !== "barren") return kind;
+  return writtenKind(obj.Kind) ?? writtenKind([savedKind]) ?? "tutorial";
 }

@@ -322,12 +322,24 @@
   font-style: italic;
 }
 
+/* The count of "this message has 2 tutorials": opens the images / videos dialog */
+.payloadLink {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* A message's image slot, at the bottom of the comment: its replies hang off it */
 .commentImage,
 .payloadPlaceholder {
   display: block;
   clear: both;
-  margin: 1rem auto 0;
+  /* Flush left, right under the author's picture */
+  margin: 1rem auto 0 0;
   max-width: 100%;
 }
 

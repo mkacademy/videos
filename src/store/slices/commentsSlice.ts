@@ -4,7 +4,7 @@ import { CommentItem, parseCommentId } from '../../types/comments';
 import { fetchCommentsBody, fetchCommentsTree, type CommentsBodyFetchSource } from '../thunks/commentsRequests';
 import { signedOut } from './sessionSlice';
 import { placeByTitle } from '../../library/commentParentType';
-import { nextCommentsReadMode, type CommentsReadMode } from '../../library/commentsReadMode';
+import { nextCommentsReadMode, readParentOf, type CommentsReadMode } from '../../library/commentsReadMode';
 import { clearData } from './rowSlice';
 
 export type CommentsFor = 'course' | 'quiz' | 'tutorial';
@@ -19,7 +19,7 @@ export interface CommentsEntry {
    * effectiveCommentsReadMode).
    */
   readMode?: CommentsReadMode;
-  /** The last tree read completed under each parent (commentsReadKey): repeating it only asks for newer comments. */
+  /** The last tree read completed under each parent (commentsReadKey): repeating it only asks for newer comments. Also remembers whose replies were fetched (getIdsPastTreeLimit). */
   readKeys?: string[];
   /**
    * Queues of body fetches in flight in this section, by heading loader: `auto` (auto + rescan
@@ -144,9 +144,9 @@ const commentsSlice = createSlice({
       entry.showSubmitHeading = entry.isOpen;
       // One reader per parent, the last one: after a switch the next read starts over, or a comment only that
       // reader sees, posted before the latest one loaded, would never come.
-      const readParent = readKey?.slice(readKey.lastIndexOf('|'));
+      const readParent = readKey && readParentOf(readKey);
       if (readKey && readParent)
-        entry.readKeys = [...(entry.readKeys ?? []).filter((key) => !key.endsWith(readParent)), readKey];
+        entry.readKeys = [...(entry.readKeys ?? []).filter((key) => readParentOf(key) !== readParent), readKey];
       const ids = new Set(entry.comments.map((c) => String(c.id)));
       const molds = new Set(entry.comments.map(moldKey));
       // Tree rows are skeletons: never let one replace a comment already here, or its body would be wiped.

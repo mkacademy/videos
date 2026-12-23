@@ -4,12 +4,14 @@ import { avatars } from '../../library/commsUtils';
 import type { CommentAuthorType, CommentItem } from '../../types/comments';
 import { selectCommentById, type CommentsFor } from '../../store/slices/commentsSlice';
 import { isDeletedCommentBody } from '../../library/commentsVisibility';
-import { commentPayload, payloadSentence } from '../../library/commentPayload';
+import { commentPayload, payloadCountLabel, payloadSentence } from '../../library/commentPayload';
+import { hasCommentLink } from '../../library/commentLink';
 import { isValidDataUrl, resolveMediaSlotSrc } from '../../library/imageUtils';
 import { placeholder } from '../../utils';
 import { statusColor } from '../../library/statusColor';
 import * as styles from '../../styles/comments.module.css';
 import LinkifiedText from '../LinkifiedText';
+import OpenContentDialog from './OpenContentDialog';
 
 const getAvatarForComment = (type: CommentAuthorType): string => avatars[type];
 
@@ -32,6 +34,8 @@ export interface CommentRowProps {
   runLength: number;
   /** The comment has replies in the store, shown or collapsed. */
   hasReplies: boolean;
+  /** Too deep for the tree read that brought it: its replies were never asked for (getIdsPastTreeLimit). */
+  pastTreeLimit: boolean;
   isExpanded: boolean;
   /** Avatar click: select / unselect (hasMoreReplies). */
   onToggleSelected: (id: string, selected: boolean) => void;
@@ -52,6 +56,7 @@ const CommentRow = React.memo(function CommentRow({
   depth,
   runLength,
   hasReplies,
+  pastTreeLimit,
   isExpanded,
   onToggleSelected,
   isLoadingReplies,
@@ -65,17 +70,19 @@ const CommentRow = React.memo(function CommentRow({
     [_for, commentsId, commentId]
   );
   const comment = useSelector(selector);
+  /** The images / videos dialog of this comment's content is open. */
+  const [isOpeningContent, setIsOpeningContent] = React.useState(false);
   const payload = React.useMemo(
     () => (comment ? commentPayload(comment) : null),
-    [comment?.body, comment?.imageurl]
+    [comment?.body, comment?.contentType, comment?.imageurl]
   );
   if (!comment) return null;
 
   const isReply = depth > 0;
   // Replies in the store, but hidden: "show collapsed replies" (no fetch).
   const hasCollapsedReplies = runLength > 0 && !isExpanded;
-  // Selected, with no reply in the store yet, so a fetch may find some: "show more replies".
-  const canFetchReplies = !!comment.hasMoreReplies && !hasReplies && !isExpanded && !hideShowMoreReplies;
+  // Selected, with no reply in the store, and past the levels a tree read reaches, so a fetch may find some: "show more replies".
+  const canFetchReplies = !!comment.hasMoreReplies && !hasReplies && pastTreeLimit && !hideShowMoreReplies;
   const bodyIsPayload = payload?.source === 'body';
   // Message comments only: a valid image as is, a widgets payload as the placeholder image.
   const imageurl = comment.imageurl ?? '';
@@ -156,6 +163,23 @@ const CommentRow = React.memo(function CommentRow({
           >
             {isDeletedCommentBody(comment.body) ? (
               <em>(comment deleted)</em>
+            ) : bodyIsPayload && hasCommentLink(comment) ? (
+              <>
+                this message has{' '}
+                <button
+                  type="button"
+                  className={styles['payloadLink']}
+                  title="Open in images or videos"
+                  aria-haspopup="dialog"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsOpeningContent(true);
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  {payloadCountLabel(payload)}
+                </button>
+              </>
             ) : bodyIsPayload ? (
               payloadSentence(payload)
             ) : (
@@ -170,6 +194,13 @@ const CommentRow = React.memo(function CommentRow({
           )}
         </div>
       </div>
+      {/* Outside the clickable row, whose handlers would get the dialog's clicks and keys. */}
+      {isOpeningContent && payload && (
+        <OpenContentDialog
+          target={{ contentType: comment.contentType, commentId: comment.commentId, payload }}
+          onHide={() => setIsOpeningContent(false)}
+        />
+      )}
       {slotImage && (
         // At the bottom of the comment, so its replies hang off the image.
         <img

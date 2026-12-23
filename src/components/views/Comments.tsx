@@ -115,6 +115,7 @@ const Comments: React.FC<CommentsProps> = ({
     onShowMoreReplies,
     onShowCollapsedReplies,
     loadingRepliesId,
+    idsPastTreeLimit,
     handleCollapseReplies,
     handleUncollapseReplies,
     toggleDepthReplies,
@@ -239,6 +240,7 @@ const Comments: React.FC<CommentsProps> = ({
                         depth={depth}
                         runLength={runLength}
                         hasReplies={hasReplies}
+                        pastTreeLimit={idsPastTreeLimit.has(commentIdStr)}
                         isExpanded={isExpanded}
                         onToggleSelected={onToggleSelected}
                         isLoadingReplies={loadingRepliesId === commentIdStr}
