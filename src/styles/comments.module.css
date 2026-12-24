@@ -289,16 +289,23 @@
   background-color: #5b2a86;
 }
 
+.commentRow.kind_widgets,
+.commentRow.kind_widgets:hover {
+  background-color: #b35900;
+}
+
 .kind_tutorial,
 .kind_course,
-.kind_quiz {
+.kind_quiz,
+.kind_widgets {
   border-radius: 4px;
   overflow: auto;
 }
 
 .kind_tutorial .rightContent,
 .kind_course .rightContent,
-.kind_quiz .rightContent {
+.kind_quiz .rightContent,
+.kind_widgets .rightContent {
   padding-top: 0.75rem;
   padding-bottom: 0.75rem;
 }
@@ -308,13 +315,16 @@
 .kind_course .rightContent h4,
 .kind_course .rightContent p,
 .kind_quiz .rightContent h4,
-.kind_quiz .rightContent p {
+.kind_quiz .rightContent p,
+.kind_widgets .rightContent h4,
+.kind_widgets .rightContent p {
   color: #fff;
 }
 
 .kind_tutorial .rightContent h4 .date,
 .kind_course .rightContent h4 .date,
-.kind_quiz .rightContent h4 .date {
+.kind_quiz .rightContent h4 .date,
+.kind_widgets .rightContent h4 .date {
   color: #ddd;
 }
 
@@ -322,7 +332,7 @@
   font-style: italic;
 }
 
-/* The count of "this message has 2 tutorials": opens the images / videos dialog */
+/* The count of "this message has 2 tutorials": opens the dialog that links to the other apps */
 .payloadLink {
   background: none;
   border: none;
@@ -334,8 +344,7 @@
 }
 
 /* A message's image slot, at the bottom of the comment: its replies hang off it */
-.commentImage,
-.payloadPlaceholder {
+.commentImage {
   display: block;
   clear: both;
   /* Flush left, right under the author's picture */
@@ -345,11 +354,6 @@
 
 .commentImage {
   max-height: 32rem;
-  object-fit: contain;
-}
-
-.payloadPlaceholder {
-  height: 4.5rem;
   object-fit: contain;
 }
 

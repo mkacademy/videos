@@ -5,8 +5,8 @@ import type { CommentAuthorType, CommentItem } from '../../types/comments';
 import { selectCommentById, type CommentsFor } from '../../store/slices/commentsSlice';
 import { isDeletedCommentBody } from '../../library/commentsVisibility';
 import { commentPayload, payloadCountLabel, payloadSentence } from '../../library/commentPayload';
-import { hasCommentLink } from '../../library/commentLink';
-import { isValidDataUrl, resolveMediaSlotSrc } from '../../library/imageUtils';
+import { commentPayloadKind, hasCommentLink } from '../../library/commentLink';
+import { isValidDataUrl } from '../../library/imageUtils';
 import { placeholder } from '../../utils';
 import { statusColor } from '../../library/statusColor';
 import * as styles from '../../styles/comments.module.css';
@@ -20,6 +20,7 @@ const KIND_CLASS = {
   tutorial: styles['kind_tutorial'],
   course: styles['kind_course'],
   quiz: styles['kind_quiz'],
+  widgets: styles['kind_widgets'],
 } as const;
 
 const COMMENT_BODY_DISPLAY_MAX_LEN = 200;
@@ -70,7 +71,7 @@ const CommentRow = React.memo(function CommentRow({
     [_for, commentsId, commentId]
   );
   const comment = useSelector(selector);
-  /** The images / videos dialog of this comment's content is open. */
+  /** The dialog that opens this comment's content in another app is open. */
   const [isOpeningContent, setIsOpeningContent] = React.useState(false);
   const payload = React.useMemo(
     () => (comment ? commentPayload(comment) : null),
@@ -84,12 +85,30 @@ const CommentRow = React.memo(function CommentRow({
   // Selected, with no reply in the store, and past the levels a tree read reaches, so a fetch may find some: "show more replies".
   const canFetchReplies = !!comment.hasMoreReplies && !hasReplies && pastTreeLimit && !hideShowMoreReplies;
   const bodyIsPayload = payload?.source === 'body';
-  // Message comments only: a valid image as is, a widgets payload as the placeholder image.
+  // Message comments only. A widgets payload has no image to show: its background says what it is.
   const imageurl = comment.imageurl ?? '';
-  const slotImage = !isDeletedCommentBody(comment.body) && (payload?.source === 'imageurl' || isValidDataUrl(imageurl))
-    ? resolveMediaSlotSrc(imageurl)
-    : null;
-  const kindClass = payload && comment.contentType !== 'message' ? KIND_CLASS[comment.contentType] : '';
+  const slotImage = !isDeletedCommentBody(comment.body) && isValidDataUrl(imageurl) ? imageurl : null;
+  const payloadKind = payload && commentPayloadKind(comment.contentType, payload.kind);
+  const kindClass = payloadKind ? KIND_CLASS[payloadKind] : '';
+  const canOpenContent = !!payload && hasCommentLink({ contentType: comment.contentType, commentId: comment.commentId, payload });
+  const payloadText = payload && (canOpenContent ? (
+    <>
+      this message has{' '}
+      <button
+        type="button"
+        className={styles['payloadLink']}
+        title="Open in another app"
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpeningContent(true);
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {payloadCountLabel(payload)}
+      </button>
+    </>
+  ) : payloadSentence(payload));
   return (
     <li
       className={`${styles['commentItem']} ${isReply ? styles['replied'] : ''}`}
@@ -163,25 +182,8 @@ const CommentRow = React.memo(function CommentRow({
           >
             {isDeletedCommentBody(comment.body) ? (
               <em>(comment deleted)</em>
-            ) : bodyIsPayload && hasCommentLink(comment) ? (
-              <>
-                this message has{' '}
-                <button
-                  type="button"
-                  className={styles['payloadLink']}
-                  title="Open in images or videos"
-                  aria-haspopup="dialog"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsOpeningContent(true);
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  {payloadCountLabel(payload)}
-                </button>
-              </>
             ) : bodyIsPayload ? (
-              payloadSentence(payload)
+              payloadText
             ) : (
               <LinkifiedText
                 text={comment.body}
@@ -190,14 +192,19 @@ const CommentRow = React.memo(function CommentRow({
             )}
           </p>
           {payload?.source === 'imageurl' && (
-            <p className={styles['payloadSentence']}>{payloadSentence(payload)}</p>
+            <p className={styles['payloadSentence']}>{payloadText}</p>
           )}
         </div>
       </div>
       {/* Outside the clickable row, whose handlers would get the dialog's clicks and keys. */}
-      {isOpeningContent && payload && (
+      {isOpeningContent && payload && canOpenContent && (
         <OpenContentDialog
-          target={{ contentType: comment.contentType, commentId: comment.commentId, payload }}
+          target={{
+            contentType: comment.contentType,
+            commentId: comment.commentId,
+            title: comment.sticker,
+            payload,
+          }}
           onHide={() => setIsOpeningContent(false)}
         />
       )}
@@ -205,8 +212,8 @@ const CommentRow = React.memo(function CommentRow({
         // At the bottom of the comment, so its replies hang off the image.
         <img
           src={slotImage}
-          alt={payload ? payloadSentence(payload) : `Attached by ${comment.authorName}`}
-          className={payload ? styles['payloadPlaceholder'] : styles['commentImage']}
+          alt={`Attached by ${comment.authorName}`}
+          className={styles['commentImage']}
           onError={(e) => {
             e.currentTarget.onerror = null;
             e.currentTarget.src = placeholder;
